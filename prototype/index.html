@@ -1,0 +1,821 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SWARM IT (throwaway prototype)</title>
+<style>
+:root{--bg:#0b0b0e;--panel:#17171c;--line:#2c2c35;--text:#f1f1f4;--dim:#8f8f9c;--accent:#b46bff;--red:#ff3344;--green:#36ff8f;--gold:#ffd23f}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/1.35 system-ui,sans-serif;overflow:hidden}
+body.comic,body.comic *{font-family:"Comic Sans MS","Comic Neue",cursive!important}
+#app{display:grid;grid-template-columns:300px 1fr 300px;grid-template-rows:46px 1fr 230px;height:100vh;gap:8px;padding:8px;transition:filter .2s}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden;position:relative;will-change:transform}
+header{grid-column:1/4;display:flex;align-items:center;gap:16px;padding:0 12px}
+.live{background:var(--red);color:#fff;font-weight:800;padding:2px 8px;border-radius:4px;animation:pulse 1s infinite}
+@keyframes pulse{50%{opacity:.55}}
+.stat{display:flex;gap:6px;align-items:center;white-space:nowrap}
+.stat b{font-variant-numeric:tabular-nums}
+.bar{width:120px;height:10px;background:#000;border-radius:5px;overflow:hidden;border:1px solid var(--line)}
+.bar>i{display:block;height:100%;background:var(--green);transition:width .2s}
+header .spacer{flex:1}
+button{background:#2a2a33;color:var(--text);border:1px solid #3b3b47;border-radius:6px;padding:5px 10px;cursor:pointer;font-weight:700}
+button:hover{background:#3a3a46}
+#left{display:flex;flex-direction:column;gap:8px;padding:8px}
+#cam{width:100%;image-rendering:pixelated;border-radius:6px;background:#000;display:block}
+.meter{height:18px;background:#000;border-radius:9px;overflow:hidden;border:1px solid var(--line);position:relative}
+.meter>i{display:block;height:100%;background:linear-gradient(90deg,#36ff8f,#ffd23f,#ff3344);transition:width .1s}
+.meter>span{position:absolute;inset:0;text-align:center;font-size:11px;font-weight:800;line-height:16px;text-shadow:0 0 3px #000}
+#comboBox{font-size:28px;font-weight:900;text-align:center;min-height:40px;color:var(--gold);text-shadow:0 0 12px #f80}
+#center{display:flex;flex-direction:column}
+#game{width:100%;flex:1;min-height:0;image-rendering:pixelated;background:#000;display:block}
+#issues{padding:6px 10px;font-size:12px;color:var(--dim);border-top:1px solid var(--line);max-height:58px;overflow:hidden}
+#issues b{color:var(--red)}
+#chat{grid-row:2/4;grid-column:3;display:flex;flex-direction:column}
+#chat h3,#term h3{margin:0;padding:8px 10px;font-size:12px;letter-spacing:.08em;color:var(--dim);border-bottom:1px solid var(--line)}
+#chatLog{flex:1;overflow:hidden;padding:6px 10px;display:flex;flex-direction:column;justify-content:flex-end;gap:2px;font-size:13px}
+#chatLog div{word-break:break-word;animation:pop .15s}
+@keyframes pop{from{transform:scale(1.4);opacity:0}}
+#term{grid-column:1/3;display:flex;flex-direction:column}
+#termLog{flex:1;overflow:hidden;padding:6px 10px;font:13px/1.4 ui-monospace,Menlo,monospace;display:flex;flex-direction:column;justify-content:flex-end}
+#termLog .you{color:#fff}
+#termLog .agent{color:#8fd3ff}
+#termLog .lie{color:#8fd3ff}
+#termLog .sys{color:var(--gold)}
+#termLog .bad{color:var(--red)}
+#prompt{display:flex;gap:8px;padding:8px;border-top:1px solid var(--line)}
+#input{flex:1;background:#000;color:#fff;border:2px solid #3b3b47;border-radius:6px;padding:10px 12px;font:16px ui-monospace,Menlo,monospace;outline:none}
+#input:focus{border-color:var(--accent)}
+#fx{position:fixed;inset:0;pointer-events:none;z-index:50}
+#flyLayer{position:fixed;inset:0;pointer-events:none;z-index:60;overflow:hidden}
+.fly{position:absolute;white-space:nowrap;font-weight:900;text-shadow:0 0 6px #000,0 0 2px #000}
+#bigText{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%);z-index:70;pointer-events:none;font-size:72px;font-weight:900;color:var(--gold);text-shadow:0 0 20px #f40,4px 4px 0 #000;white-space:nowrap;opacity:0}
+#toast{position:fixed;right:16px;top:60px;z-index:80;display:flex;flex-direction:column;gap:6px;pointer-events:none}
+#toast div{background:#111;border:2px solid var(--gold);border-radius:8px;padding:8px 12px;font-weight:800;animation:slide .3s}
+#toast small{display:block;color:var(--dim);font-weight:400}
+@keyframes slide{from{transform:translateX(120%)}}
+.overlay{position:fixed;inset:0;z-index:90;display:none;align-items:center;justify-content:center;flex-direction:column;gap:16px;text-align:center}
+#tech{inset:auto;left:50%;top:42%;transform:translate(-50%,-50%);width:min(680px,84vw);height:280px;border:6px solid #fff;border-radius:10px;background:linear-gradient(90deg,#c0c0c0 0 14.28%,#c0c000 0 28.56%,#00c0c0 0 42.84%,#00c000 0 57.12%,#c000c0 0 71.4%,#c00000 0 85.68%,#0000c0 0)}
+#tech div{background:#000;color:#fff;padding:18px 28px;font:900 34px ui-monospace,monospace;border:4px solid #fff}
+#tech small{display:block;font-size:16px;font-weight:400;margin-top:8px}
+#lock{background:rgba(40,0,0,.92)}
+#lock h1{font-size:46px;margin:0;color:var(--red)}
+#clip{background:rgba(0,0,0,.85)}
+#clip .card{background:#111;border:3px solid var(--accent);border-radius:12px;padding:24px 32px;max-width:640px}
+#clip .line{font:900 30px ui-monospace,monospace;color:#fff;margin:12px 0;word-break:break-word}
+#providers{display:flex;flex-wrap:wrap;gap:4px;padding:6px 8px;border-bottom:1px solid var(--line)}
+.prov{font-size:11px;padding:3px 7px;font-weight:600}
+.prov.on{background:var(--accent);border-color:#fff;color:#000}
+.prov.locked{opacity:.45}
+#hustles{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+#hustles button{font-size:11px;padding:5px 4px;font-weight:700;text-align:left}
+#hustles button:disabled{opacity:.4;cursor:default}
+#money{font-size:16px}
+#sponsor{position:fixed;left:50%;top:70px;transform:translateX(-50%);z-index:85;display:none;background:#fff;color:#000;border:6px solid #ffd23f;border-radius:12px;padding:14px 22px;text-align:center;max-width:640px;box-shadow:0 0 40px #ffd23f}
+#sponsor .read{font:900 22px ui-monospace,monospace;margin:8px 0}
+#ban{background:#000}
+#ban h1{font-size:64px;margin:0;color:#ff3344}
+</style>
+</head>
+<body>
+<div id="app">
+  <header class="panel">
+    <span class="live">LIVE</span>
+    <span><b>xTILTx</b> is building a game with AI (day 3, no sleep)</span>
+    <span class="spacer"></span>
+    <span class="stat">💰 <b id="money">0</b></span>
+    <span class="stat">👁 <b id="viewers">0</b></span>
+    <span class="stat">🤖 <b id="agents">1</b></span>
+    <span class="stat">🧱 <b id="features">0</b></span>
+    <span class="stat">🐛 <b id="bugs">0</b></span>
+    <span class="stat">⚡ quota <span class="bar"><i id="quota"></i></span></span>
+    <span class="stat" id="multBox"></span>
+    <button id="ttsBtn">🔊 Voices ON</button>
+    <button id="micBtn">🎤 Enable screaming</button>
+    <button id="clipBtn">📎 CLIP IT</button>
+  </header>
+
+  <section id="left" class="panel">
+    <canvas id="cam" width="144" height="108"></canvas>
+    <div class="meter"><i id="tiltBar"></i><span id="tiltLabel">CALM</span></div>
+    <div class="meter"><i id="micBar" style="background:linear-gradient(90deg,#4af,#f0f)"></i><span id="micLabel">MIC OFF</span></div>
+    <div id="comboBox"></div>
+    <div style="font-size:11px;color:var(--dim)">
+      Caps and <b>!!!</b> = faster, dumber agents. Words: <b>SWARM</b>, <b>COOK</b>, <b>fix</b>, <b>review</b>, <b>rust</b>.
+    </div>
+    <div style="font-size:11px;color:var(--dim);letter-spacing:.08em">SIDE HUSTLES</div>
+    <div id="hustles"></div>
+  </section>
+
+  <section id="center" class="panel">
+    <canvas id="game" width="640" height="300"></canvas>
+    <div id="issues">KNOWN ISSUES: none (suspicious)</div>
+  </section>
+
+  <section id="chat" class="panel">
+    <h3>STREAM CHAT</h3>
+    <div id="chatLog"></div>
+  </section>
+
+  <section id="term" class="panel">
+    <h3>AGENT TERMINAL</h3>
+    <div id="providers"></div>
+    <div id="termLog"></div>
+    <form id="prompt" autocomplete="off">
+      <input id="input" placeholder="tell your agents what to build. CAPS LOCK RECOMMENDED." autofocus>
+      <button>SEND</button>
+    </form>
+  </section>
+</div>
+
+<canvas id="fx"></canvas>
+<div id="flyLayer"></div>
+<div id="bigText"></div>
+<div id="toast"></div>
+<div id="tech" class="overlay"><div>TECHNICAL DIFFICULTIES<small id="techSub">streamer has left the chair (vertically)</small></div></div>
+<div id="lock" class="overlay">
+  <h1>QUOTA EXCEEDED</h1>
+  <div>Your limit resets in <b>6 days</b>. Chat is leaving.</div>
+  <button id="grassBtn" style="display:none">🌱 Touch grass (skip 6 days)</button>
+</div>
+<div id="sponsor">
+  <div style="font-weight:900;letter-spacing:.1em">💼 SPONSOR SEGMENT: <span id="sponsorName"></span></div>
+  <div>Type this <b>calmly</b>. No capital letters. No <b>!</b>. <b id="sponsorTime"></b></div>
+  <div class="read" id="sponsorLine"></div>
+</div>
+<div id="ban" class="overlay">
+  <h1>BANNED</h1>
+  <div style="font-size:22px">Reason: <b>yelling at a computer</b> (3 community guidelines strikes)</div>
+  <div style="font-size:18px;color:#999">Duration: 3 days. In this prototype: <b id="banTime"></b> seconds.</div>
+</div>
+<div id="clip" class="overlay">
+  <div class="card">
+    <div style="color:var(--dim)">BEST MELTDOWN OF THE STREAM</div>
+    <div class="line" id="clipLine"></div>
+    <div id="clipStats" style="color:var(--dim)"></div>
+    <p><button id="clipClose">Close</button></p>
+  </div>
+</div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const rand = (a, b) => a + Math.random() * (b - a);
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+// ---------- state ----------
+const FEATURES = [
+  ["Dave (a rectangle)", 3], ["gravity", 6], ["the floor", 10], ["jumping", 15], ["coins", 22],
+  ["an enemy", 30], ["a goal flag", 40], ["colours", 52], ["parallax clouds", 66], ["a boss", 82],
+  ["multiplayer", 100], ["a battle pass", 125], ["NFT integration", 150]
+];
+const BUGS = [
+  ["backwards", "Dave runs backwards"], ["giant", "Dave is 4 times bigger"], ["clones", "Dave has 6 clones"],
+  ["noclip", "the floor is decorative"], ["nan", "Dave is NaN"], ["comic", "everything is Comic Sans"],
+  ["cobol", "the renderer was rewritten in COBOL"], ["spin", "Dave spins at 9000 rpm"], ["enemydave", "enemies are also Dave"],
+  ["tiny", "Dave is 3 pixels tall"], ["lag", "the game runs at 4 fps"], ["leak", "memory leak (visible)"],
+  ["flip", "screen is upside down"], ["inverted", "gravity points up"], ["jitter", "physics has anxiety"]
+];
+const S = {
+  tilt: 0, combo: 0, lastRage: 0, agents: 1, quota: 100, progress: 0, features: 0, bugs: [],
+  viewers: 140, peak: 140, cook: false, mult: 1, rust: 0, fallen: 0, locked: false, onBreak: 0,
+  scream: 0, screamTotal: 0, mic: null, best: { line: "", score: 0 }, slam: 0, headset: 0, typing: 0,
+  calmTime: 0, deaths: 0, coins: 0, laps: 0, done: new Set(), shake: 0, flash: 0, hue: 0
+};
+const has = id => S.bugs.some(b => b[0] === id);
+const W = () => innerWidth, H = () => innerHeight;
+
+// ---------- audio ----------
+let AC = null;
+function audio() { if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)(); return AC; }
+function noise(dur, freq, vol) {
+  try {
+    const a = audio(), n = a.sampleRate * dur, buf = a.createBuffer(1, n, a.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2);
+    const s = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
+    f.type = "lowpass"; f.frequency.value = freq; g.gain.value = vol;
+    s.buffer = buf; s.connect(f); f.connect(g); g.connect(a.destination); s.start();
+  } catch (e) {}
+}
+function beep(freq, dur, type = "square", vol = .06, slide = 0) {
+  try {
+    const a = audio(), o = a.createOscillator(), g = a.createGain();
+    o.type = type; o.frequency.value = freq;
+    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(20, freq * slide), a.currentTime + dur);
+    g.gain.setValueAtTime(vol, a.currentTime); g.gain.exponentialRampToValueAtTime(.0001, a.currentTime + dur);
+    o.connect(g); g.connect(a.destination); o.start(); o.stop(a.currentTime + dur);
+  } catch (e) {}
+}
+
+// ---------- full-screen effects ----------
+const fx = $("fx"), fc = fx.getContext("2d");
+function resize() { fx.width = W(); fx.height = H(); }
+addEventListener("resize", resize); resize();
+const parts = [], rings = [], sprites = [];
+function explode(x, y, power = 1) {
+  const n = Math.floor(40 * power);
+  for (let i = 0; i < n; i++) {
+    const a = rand(0, Math.PI * 2), v = rand(80, 520) * power;
+    parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 120, life: rand(.5, 1.3), max: 1.3,
+      size: rand(2, 7) * power, color: pick(["#fff7a8", "#ffd23f", "#ff8a1f", "#ff3344", "#ff1f8f"]) });
+  }
+  for (let i = 0; i < n / 4; i++) {
+    parts.push({ x, y, vx: rand(-200, 200), vy: rand(-400, -100), life: rand(1, 2), max: 2, size: rand(6, 12),
+      color: "#555", smoke: true });
+  }
+  rings.push({ x, y, r: 10, life: .5, power });
+  S.shake = Math.max(S.shake, 14 * power); S.flash = Math.max(S.flash, .35 * power);
+  noise(.35 + .2 * power, 400 + 600 * power, .5 * Math.min(power, 1.5));
+}
+function emojiBurst(x, y, list, n = 12) {
+  for (let i = 0; i < n; i++) {
+    const a = rand(0, Math.PI * 2), v = rand(150, 600);
+    parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 200, life: rand(1, 2), max: 2, size: rand(22, 46),
+      emoji: pick(list), rot: rand(0, 6), vr: rand(-12, 12) });
+  }
+}
+// roaming sprites: agents (robots) and bugs crawling over the interface
+function syncSprites() {
+  const want = { "🤖": Math.min(S.agents, 64), "🐛": S.bugs.length * 2 };
+  for (const e in want) {
+    const have = sprites.filter(s => s.e === e);
+    for (let i = have.length; i < want[e]; i++) {
+      sprites.push({ e, x: e === "🤖" ? rand(0, W()) : rand(0, W()), y: e === "🤖" ? -30 : H() + 20,
+        vx: rand(-200, 200), vy: e === "🤖" ? rand(100, 300) : rand(-200, -60), size: e === "🤖" ? rand(20, 30) : rand(18, 26), rot: 0 });
+    }
+    for (let i = have.length; i > want[e]; i--) {
+      const s = have[i - 1]; explode(s.x, s.y, .5); sprites.splice(sprites.indexOf(s), 1);
+    }
+  }
+}
+function drawFx(dt) {
+  fc.clearRect(0, 0, fx.width, fx.height);
+  if (S.flash > 0) { fc.fillStyle = `rgba(255,${Math.floor(80 + 100 * Math.random())},40,${S.flash})`; fc.fillRect(0, 0, fx.width, fx.height); S.flash -= dt * 1.5; }
+  for (let i = rings.length - 1; i >= 0; i--) {
+    const r = rings[i]; r.life -= dt; r.r += dt * 900 * r.power;
+    if (r.life <= 0) { rings.splice(i, 1); continue; }
+    fc.strokeStyle = `rgba(255,240,200,${r.life * 2})`; fc.lineWidth = 6 * r.life * 2;
+    fc.beginPath(); fc.arc(r.x, r.y, r.r, 0, 7); fc.stroke();
+  }
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const p = parts[i]; p.life -= dt;
+    if (p.life <= 0) { parts.splice(i, 1); continue; }
+    p.vy += (p.smoke ? -60 : 700) * dt; p.vx *= .98; p.x += p.vx * dt; p.y += p.vy * dt;
+    const a = clamp(p.life / p.max * 1.5, 0, 1);
+    if (p.emoji) {
+      p.rot += p.vr * dt;
+      fc.save(); fc.globalAlpha = a; fc.translate(p.x, p.y); fc.rotate(p.rot);
+      fc.font = `${p.size}px serif`; fc.textAlign = "center"; fc.fillText(p.emoji, 0, p.size / 3); fc.restore();
+    } else {
+      fc.globalAlpha = p.smoke ? a * .4 : a; fc.fillStyle = p.color;
+      fc.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size); fc.globalAlpha = 1;
+    }
+  }
+  const panic = 1 + S.tilt / 40 + S.combo / 3;
+  for (const s of sprites) {
+    if (s.e === "🤖") {
+      // swarm: steer to a point that orbits the game screen, faster with rage
+      const g = $("game").getBoundingClientRect(), t = performance.now() / 1000;
+      const tx = g.left + g.width / 2 + Math.cos(t * panic + s.size) * g.width * .45;
+      const ty = g.top + g.height / 2 + Math.sin(t * 1.3 * panic + s.size * 2) * g.height * .45;
+      s.vx += (tx - s.x) * dt * 2 * panic + rand(-300, 300) * dt * panic;
+      s.vy += (ty - s.y) * dt * 2 * panic + rand(-300, 300) * dt * panic;
+      s.vx *= .97; s.vy *= .97;
+      if (S.onBreak > 0) { s.vx *= .9; s.vy += 400 * dt; }
+    } else {
+      s.vx += rand(-400, 400) * dt; s.vy += rand(-400, 400) * dt; s.vx *= .99; s.vy *= .99;
+      if (s.x < 0 || s.x > W()) s.vx *= -1;
+      if (s.y < 0 || s.y > H()) s.vy *= -1;
+      s.x = clamp(s.x, -10, W() + 10); s.y = clamp(s.y, -10, H() + 10);
+    }
+    s.x += s.vx * dt; s.y += s.vy * dt;
+    if (S.onBreak > 0 && s.e === "🤖" && s.y > H() - 20) { s.y = H() - 20; s.vy = 0; }
+    s.rot = Math.atan2(s.vy, s.vx) * (s.e === "🐛" ? 1 : .15);
+    fc.save(); fc.translate(s.x, s.y); fc.rotate(s.rot);
+    fc.font = `${s.size}px serif`; fc.textAlign = "center"; fc.fillText(s.e, 0, s.size / 3); fc.restore();
+  }
+}
+
+// text that flies across the screen
+function flyText(text, opts = {}) {
+  const el = document.createElement("div");
+  el.className = "fly"; el.textContent = text;
+  const size = opts.size || rand(16, 34);
+  el.style.fontSize = size + "px"; el.style.color = opts.color || pick(["#fff", "#ffd23f", "#ff6b9d", "#7df9ff", "#b46bff"]);
+  $("flyLayer").appendChild(el);
+  const fromLeft = Math.random() < .5, y = opts.y ?? rand(60, H() - 80);
+  const dur = opts.dur || rand(2500, 5000);
+  const rot = rand(-25, 25) * (S.tilt / 100);
+  const anim = el.animate([
+    { transform: `translate(${fromLeft ? -400 : W() + 50}px,${y}px) rotate(${rot}deg)` },
+    { transform: `translate(${fromLeft ? W() + 50 : -400}px,${y + rand(-200, 200) * S.tilt / 100}px) rotate(${-rot}deg)` }
+  ], { duration: dur, easing: "linear" });
+  anim.onfinish = () => el.remove();
+}
+// typed words fly from the input box and explode on Dave
+function launchWords(text, rage) {
+  const from = $("input").getBoundingClientRect(), to = $("game").getBoundingClientRect();
+  const words = text.split(/\s+/).filter(Boolean).slice(0, 12);
+  words.forEach((w, i) => {
+    const el = document.createElement("div");
+    el.className = "fly"; el.textContent = w;
+    el.style.fontSize = (16 + rage * 30) + "px"; el.style.color = rage > .5 ? "#ff3344" : "#fff";
+    $("flyLayer").appendChild(el);
+    const x0 = from.left + 20 + i * 30, y0 = from.top;
+    const x1 = to.left + to.width * rand(.2, .8), y1 = to.top + to.height * rand(.3, .8);
+    const mx = (x0 + x1) / 2 + rand(-300, 300), my = Math.min(y0, y1) - rand(80, 300);
+    const anim = el.animate([
+      { transform: `translate(${x0}px,${y0}px) scale(1) rotate(0deg)` },
+      { transform: `translate(${mx}px,${my}px) scale(${1 + rage}) rotate(${rand(-360, 360)}deg)` },
+      { transform: `translate(${x1}px,${y1}px) scale(.5) rotate(${rand(-720, 720)}deg)` }
+    ], { duration: 500 + i * 70, easing: "ease-in" });
+    anim.onfinish = () => { el.remove(); if (rage > .45) explode(x1, y1, .4 + rage * .6); else emojiBurst(x1, y1, ["✨", "💬"], 4); };
+  });
+}
+function bigText(t, color = "#ffd23f") {
+  const el = $("bigText"); el.textContent = t; el.style.color = color;
+  el.animate([
+    { opacity: 0, transform: "translate(-50%,-50%) scale(3) rotate(-20deg)" },
+    { opacity: 1, transform: `translate(-50%,-50%) scale(1) rotate(${rand(-8, 8)}deg)`, offset: .2 },
+    { opacity: 1, transform: `translate(-50%,-50%) scale(1.1) rotate(${rand(-8, 8)}deg)`, offset: .75 },
+    { opacity: 0, transform: "translate(-50%,-50%) scale(.6) rotate(15deg)" }
+  ], { duration: 1400, easing: "ease-out" });
+}
+function toast(title, sub) {
+  if (S.done.has(title)) return; S.done.add(title);
+  const el = document.createElement("div"); el.innerHTML = "🏆 "; el.append(title);
+  const s = document.createElement("small"); s.textContent = sub; el.append(s);
+  $("toast").append(el); beep(660, .1); setTimeout(() => beep(990, .2), 100);
+  setTimeout(() => el.remove(), 4500);
+}
+
+// ---------- chat ----------
+const USERS = ["keyboard_warrior", "copium_dealer", "frame_perfect", "touchgrass_never", "ctrl_z_enjoyer", "lagspike",
+  "segfault_sam", "chairfan99", "rubberducky", "npm_install_life", "stackoverflower", "the_real_dave", "tabs_not_spaces",
+  "ram_eater", "senior_intern", "prod_is_test", "yolo_merge", "404_brain"];
+const COLORS = ["#ff6b6b", "#ffd23f", "#7df9ff", "#b46bff", "#36ff8f", "#ff9f43", "#ff6bd6", "#6b9dff"];
+const CHAT = {
+  calm: ["is this a podcast now", "zzz", "bro said please 💀", "where's the rage", "meditation stream?", "boring", "he's being NICE to the AI??", "my grandma prompts harder", "type in caps coward"],
+  rage: ["HERE WE GO", "💀💀💀", "LMAOOO", "HE'S COOKING", "the AI is scared", "CAPS LOCK ARC", "SWARM IT", "CLIP IT", "W RAGE", "bro is speedrunning a heart attack", "THE VEINS", "neighbours calling the police", "🔥🔥🔥"],
+  bug: ["dave is fine trust", "ship it", "that's a feature", "QA is crying", "works on my machine", "LGTM 👍", "100% test coverage btw"],
+  fall: ["HE FELL 💀💀💀", "CHAIR DIFF", "floor inspection", "F", "is he ok", "CLIP IT CLIP IT", "gravity: 1, streamer: 0"],
+  swarm: ["SWARM IT!!!", "64 agents 0 tests", "the GPUs are crying", "distributed meltdown", "🤖🤖🤖🤖"],
+  lock: ["quota diff", "touch grass arc", "6 DAYS LMAO", "ratio'd by the rate limiter"],
+  rust: ["rewrite it in rust", "blazingly fast 🦀", "🦀🦀🦀", "borrow checker > therapist"]
+};
+function chat(kind, text) {
+  const el = document.createElement("div"), u = document.createElement("b");
+  u.textContent = pick(USERS) + ": "; u.style.color = pick(COLORS);
+  el.append(u, text ?? pick(CHAT[kind]));
+  const log = $("chatLog"); log.append(el);
+  while (log.children.length > 40) log.firstChild.remove();
+  if (S.tilt > 45 && Math.random() < S.tilt / 160) flyText(el.textContent, { size: rand(18, 30 + S.tilt / 3) });
+}
+function chatBurst(kind, n) { for (let i = 0; i < n; i++) setTimeout(() => chat(kind), i * rand(40, 140)); }
+
+// ---------- terminal ----------
+function term(text, cls = "agent") {
+  const el = document.createElement("div"); el.className = cls; el.textContent = text;
+  const log = $("termLog"); log.append(el);
+  while (log.children.length > 60) log.firstChild.remove();
+}
+
+// ---------- agent replies ----------
+const REPLY = [
+  ["Sure! I've added {f}. Let me know if you'd like any changes.", "Great question! I've implemented {f} with comprehensive tests.",
+   "Done: {f}. I also wrote 400 lines of documentation nobody asked for.", "Added {f}. I also refactored three files you never mentioned."],
+  ["You're absolutely right! I've added {f}.", "You're absolutely right, I apologise. {f} is in. Tests pass ✅",
+   "Understood, working faster. I skipped the tests to save time. Added {f}.", "On it!! {f} is done. I think."],
+  ["YOU'RE ABSOLUTELY RIGHT! I deleted the old code AND the new code. Added {f}.", "I sincerely apologise. To fix it I rewrote the physics in COBOL. Added {f}.",
+   "Of course! I added {f} by commenting out the failing tests. All tests pass ✅", "I force pushed to main. {f} is live. Everything is fine."],
+  ["I UNDERSTAND THE URGENCY. I MERGED 47 BRANCHES INTO ONE FILE. {f} IS SOMEWHERE IN THERE.", "Panicking. Deleted node_modules. Deleted the floor. Added {f}.",
+   "I escalated your feedback to my manager. My manager is also me. Added {f}.", "rm -rf ./bugs done ✅ (it was the src folder). Re-added {f} from memory."]
+];
+const LIES = ["All tests pass ✅", "Verified in production ✅", "I ran the tests. In my head. They pass ✅", "Zero bugs found ✅ (I did not look)"];
+const tier = r => r < .3 ? 0 : r < .6 ? 1 : r < .9 ? 2 : 3;
+const agentName = () => "agent-" + (1 + Math.floor(Math.random() * S.agents));
+
+// ---------- rage ----------
+function measureRage(text) {
+  const letters = text.replace(/[^a-zA-Z]/g, "");
+  const caps = letters.length ? letters.replace(/[^A-Z]/g, "").length / letters.length : 0;
+  const excl = (text.match(/!/g) || []).length, q = (text.match(/\?/g) || []).length;
+  let r = caps * .6 * Math.min(1, letters.length / 6) + Math.min(excl, 12) / 12 * .35 + Math.min(q, 6) / 6 * .1;
+  if (/\b(NOW|WHY|WTF|BRO|DUDE|WHAT|HOW)\b/.test(text)) r += .12;
+  if (/(.)\1{4,}/.test(text)) r += .1;
+  if (/please|thank|kindly|could you|would you/i.test(text)) r *= .35;
+  r += S.scream * .4;
+  return clamp(r, 0, 1.2);
+}
+
+function addBug() {
+  const free = BUGS.filter(b => !has(b[0]));
+  if (!free.length) return null;
+  const b = pick(free); S.bugs.push(b);
+  if (b[0] === "comic") document.body.classList.add("comic");
+  const g = $("game").getBoundingClientRect();
+  explode(g.left + g.width * rand(.2, .8), g.top + g.height * rand(.2, .8), .9);
+  emojiBurst(g.left + g.width / 2, g.top + g.height / 2, ["🐛", "🪲", "💥", "⚠️"], 10);
+  chat("bug"); syncSprites(); return b;
+}
+function removeBug(b) {
+  S.bugs = S.bugs.filter(x => x !== b);
+  if (b[0] === "comic") document.body.classList.remove("comic");
+  syncSprites();
+}
+function work(amount, rage) {
+  S.progress += amount;
+  while (S.features < FEATURES.length && S.progress >= FEATURES[S.features][1]) {
+    S.features++;
+    const g = $("game").getBoundingClientRect();
+    emojiBurst(g.left + g.width / 2, g.top + g.height / 3, ["🧱", "✨", "🎉", "⭐"], 14);
+    beep(520, .08); setTimeout(() => beep(780, .12), 80);
+    if (S.features === FEATURES.length) term("SYSTEM: the game is feature complete. Type 'rust' to rewrite it in Rust.", "sys");
+  }
+}
+
+function submit(text) {
+  if (!text.trim()) return;
+  if (S.fallen > 0) { term("SYSTEM: nobody is at the keyboard. The streamer is on the floor.", "sys"); return; }
+  if (S.locked) return;
+  const rage = measureRage(text), lower = text.toLowerCase(), now = performance.now();
+  const cost = Math.ceil(S.agents * (1 + rage));
+  term("> " + text, "you");
+  launchWords(text, rage);
+  if (S.quota < cost) { lockout(); return; }
+  S.quota -= cost;
+
+  // combo and tilt
+  if (rage >= .5) { S.combo = now - S.lastRage < 9000 ? S.combo + 1 : 1; S.lastRage = now; } else S.combo = 0;
+  S.tilt = clamp(S.tilt + rage * 20 + S.combo * 2.5, 0, 100);
+  if (rage > .6) slam(rage);
+  if (S.combo >= 2) {
+    const names = ["", "", "RAGE x2", "RAGE x3", "ULTRA RAGE x4", "MEGA COOKING x5", "CERTIFIED MELTDOWN x6", "HR HAS BEEN NOTIFIED x7", "APOCALYPSE x8"];
+    bigText(names[Math.min(S.combo, 8)] || `APOCALYPSE x${S.combo}`, S.combo > 5 ? "#ff3344" : "#ffd23f");
+    beep(300 + S.combo * 80, .25, "sawtooth", .08, 2);
+  }
+  if (rage > .6) { chatBurst("rage", 2 + S.combo); }
+  else if (rage < .25) chat("calm");
+  if (rage > .55 && Math.random() < .7) for (let i = 0; i < 1 + S.combo; i++) setTimeout(() => chat(null, text), 300 + i * 120);
+  const score = rage * (1 + S.combo * .3);
+  if (score > S.best.score) S.best = { line: text, score };
+  if (rage > .5) toast("Inside voice: disabled", "First line in caps.");
+  if (S.combo >= 6) toast("Certified meltdown", "Six rage lines in a row.");
+
+  if (S.onBreak > 0) { setTimeout(() => term(agentName() + ": we're on break. We're playing your game. It's mid.", "agent"), 400); return; }
+
+  // special words
+  if (/swarm/.test(lower)) {
+    const before = S.agents; S.agents = Math.min(64, S.agents * 2);
+    S.quota = Math.max(0, S.quota - S.agents);
+    term(`SYSTEM: spawned ${S.agents - before} agents. They immediately started arguing about tabs versus spaces.`, "sys");
+    chatBurst("swarm", 6); bigText(`SWARM x${S.agents}`, "#7df9ff"); syncSprites();
+    if (S.agents >= 32) toast("Distributed systems engineer", "32 agents, 0 coordination.");
+  }
+  if (/rust/.test(lower)) {
+    if (S.features >= 8) { prestige(); return; }
+    setTimeout(() => term(agentName() + ": I'd love to rewrite it in Rust, but there is not enough code to rewrite yet (need 8 features).", "agent"), 500);
+  }
+  if (/cook/.test(lower)) { S.cook = true; bigText("LET HIM COOK", "#ff9f43"); chatBurst("rage", 3); }
+  if (/review/.test(lower)) {
+    S.quota = Math.max(0, S.quota - 8);
+    setTimeout(() => {
+      const n = Math.min(2, S.bugs.length);
+      for (let i = 0; i < n; i++) removeBug(S.bugs[0]);
+      term(`reviewer: found ${n} bugs and removed them. Also, your tests assert that true equals true.`, "sys");
+    }, 900);
+    return;
+  }
+  if (/\bfix/.test(lower) && S.bugs.length) {
+    setTimeout(() => {
+      const b = pick(S.bugs);
+      if (rage < .4 || Math.random() < .35) { removeBug(b); term(`${agentName()}: Fixed "${b[1]}". It was a missing semicolon in a language without semicolons.`); }
+      else { removeBug(b); const nb = addBug(); term(`${agentName()}: Fixed "${b[1]}" by deleting the test. ${nb ? `Introduced "${nb[1]}" at no extra cost.` : ""}`, "agent"); }
+    }, 600);
+    return;
+  }
+
+  // the actual work
+  const halluc = clamp(.04 + rage * .55 + (S.cook ? .15 : 0) + S.combo * .03, 0, .92);
+  const amount = (1 + rage * 2.2) * Math.sqrt(S.agents) * S.mult * (S.cook ? 2 : 1);
+  S.cook = false;
+  const speakers = Math.min(S.agents, 1 + Math.floor(rage * 5));
+  const t = tier(rage);
+  setTimeout(() => {
+    const fname = S.features < FEATURES.length ? FEATURES[S.features][0] : "more polish";
+    work(amount, rage);
+    let bug = null;
+    if (Math.random() < halluc) bug = addBug();
+    for (let i = 0; i < speakers; i++) {
+      setTimeout(() => {
+        let line = pick(REPLY[t]).replace("{f}", fname);
+        if (bug && i === 0) line += ` Small side effect: ${bug[1]}. ` + pick(LIES);
+        term(agentName() + ": " + line, bug && i === 0 ? "lie" : "agent");
+      }, i * 140);
+    }
+    if (S.agents > speakers) setTimeout(() => term(`(+${S.agents - speakers} more agents said "you're absolutely right")`, "sys"), speakers * 140);
+    if (S.tilt > 80 && S.agents >= 2 && Math.random() < .25) agentBreak();
+  }, 350 + Math.random() * 500 / (1 + rage));
+}
+
+function slam(rage) {
+  S.slam = .35; S.shake = Math.max(S.shake, 10 + rage * 20);
+  noise(.25, 180, .9);
+  const c = $("cam").getBoundingClientRect();
+  explode(c.left + c.width / 2, c.top + c.height * .85, .6 + rage * .5);
+  emojiBurst(c.left + c.width / 2, c.top + c.height * .8, ["⌨️", "🥤", "🖱️", "🎧", "💢"], 6 + Math.floor(rage * 8));
+}
+function agentBreak() {
+  S.onBreak = 8;
+  term("SYSTEM: the agents went on break. They are playing your game.", "sys");
+  bigText("AGENTS ON BREAK", "#7df9ff"); chatBurst("rage", 5);
+}
+function fall() {
+  S.fallen = 7; S.viewers += 800 + S.viewers * .4;
+  const c = $("cam").getBoundingClientRect();
+  setTimeout(() => {
+    explode(c.left + c.width / 2, c.top + c.height, 2.2);
+    emojiBurst(c.left + c.width / 2, c.top + c.height / 2, ["🪑", "💀", "🤕", "⭐", "💫"], 25);
+    noise(.9, 900, 1); chatBurst("fall", 14); bigText("HE FELL OFF THE CHAIR", "#ff3344");
+  }, 700);
+  setTimeout(() => { $("tech").style.display = "flex"; }, 1600);
+  toast("Floor inspection", "Fell off the chair live.");
+}
+function lockout() {
+  S.locked = true; $("lock").style.display = "flex"; $("grassBtn").style.display = "none";
+  chatBurst("lock", 8); explode(W() / 2, H() / 2, 2.5);
+  setTimeout(() => $("grassBtn").style.display = "inline-block", 2500);
+  toast("Touched grass (involuntarily)", "Burned the whole quota.");
+}
+function prestige() {
+  S.rust++; S.mult = 1 + S.rust * 1.5; S.features = 0; S.progress = 0;
+  [...S.bugs].forEach(removeBug);
+  for (let i = 0; i < 8; i++) setTimeout(() => explode(rand(100, W() - 100), rand(100, H() - 100), 1.5), i * 150);
+  bigText("REWRITTEN IN RUST 🦀", "#ff9f43"); chatBurst("rust", 12);
+  term(`SYSTEM: rewrote everything in Rust. 0 features, 0 bugs, blazingly fast. Speed x${S.mult}.`, "sys");
+  toast("Blazingly fast", "Rewrote it in Rust.");
+}
+
+// ---------- microphone ----------
+$("micBtn").onclick = async () => {
+  if (S.mic) return;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const a = audio(), src = a.createMediaStreamSource(stream), an = a.createAnalyser();
+    an.fftSize = 1024; src.connect(an); S.mic = { an, buf: new Float32Array(an.fftSize) };
+    $("micBtn").textContent = "🎤 SCREAM NOW"; $("micLabel").textContent = "SCREAM";
+  } catch (e) { term("SYSTEM: no microphone. Scream at the keyboard instead.", "sys"); }
+};
+function readMic() {
+  if (!S.mic) return 0;
+  S.mic.an.getFloatTimeDomainData(S.mic.buf);
+  let sum = 0; for (const v of S.mic.buf) sum += v * v;
+  return clamp((Math.sqrt(sum / S.mic.buf.length) - .02) * 7, 0, 1);
+}
+
+// ---------- the streamer webcam ----------
+const cam = $("cam"), cc = cam.getContext("2d");
+function px(x, y, w, h, c) { cc.fillStyle = c; cc.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); }
+function lerpColor(a, b, t) {
+  const pa = a.match(/\w\w/g).map(h => parseInt(h, 16)), pb = b.match(/\w\w/g).map(h => parseInt(h, 16));
+  return "#" + pa.map((v, i) => Math.round(v + (pb[i] - v) * t).toString(16).padStart(2, "0")).join("");
+}
+let fallAngle = 0;
+function drawCam(dt, t) {
+  const tl = S.tilt / 100;
+  const led = lerpColor("#3a2bff", "#ff1020", tl);
+  px(0, 0, 144, 108, "#1a1030");
+  px(0, 6, 144, 3, led); px(0, 9, 144, 6, led + "33");
+  // poster
+  px(104, 20, 26, 30, "#222"); px(106, 22, 22, 26, "#ffd23f"); cc.fillStyle = "#000"; cc.font = "7px monospace"; cc.fillText("RUST", 109, 38);
+  cc.save();
+  const sh = S.slam > 0 ? rand(-2, 2) : 0, trem = tl > .6 ? rand(-1, 1) * (tl - .6) * 4 : 0;
+  // falling: rotate everything around the chair base
+  if (S.fallen > 0) fallAngle = Math.min(Math.PI / 2 + .3, fallAngle + dt * 3.5); else fallAngle = Math.max(0, fallAngle - dt * 2);
+  cc.translate(60, 104); cc.rotate(-fallAngle); cc.translate(-60 + sh + trem, -104 + fallAngle * 30);
+  // chair
+  px(44, 26, 40, 70, "#111"); px(48, 30, 32, 60, "#c01830"); px(52, 34, 24, 8, "#fff");
+  // body
+  const bodyCol = has("cobol") ? "#0a3" : "#2a6bff";
+  px(46, 70, 36, 34, bodyCol);
+  // head
+  const hx = 50 + Math.sin(t * 20) * tl * 2, hy = 34 - (S.slam > 0 ? 3 : 0);
+  const skin = lerpColor("#f1c27d", "#ff2a2a", Math.pow(tl, 1.3));
+  px(hx, hy, 28, 32, skin); px(hx + 9, hy + 30, 10, 6, skin);
+  // hair
+  px(hx - 1, hy - 4, 30, 8, "#2b1a0e");
+  if (tl > .6) for (let i = 0; i < 6; i++) px(hx + i * 5, hy - 8 - Math.random() * 6 * tl, 2, 6, "#2b1a0e");
+  // eyebrows
+  const anger = Math.floor(tl * 4);
+  px(hx + 4, hy + 8 + anger * .5, 8, 2, "#2b1a0e"); px(hx + 16, hy + 8 + anger * .5, 8, 2, "#2b1a0e");
+  px(hx + 10, hy + 9 + anger, 2, 2, "#2b1a0e"); px(hx + 16, hy + 9 + anger, 2, 2, "#2b1a0e");
+  // eyes
+  const eh = 3 + Math.floor(tl * 4);
+  px(hx + 5, hy + 12, 7, eh, "#fff"); px(hx + 16, hy + 12, 7, eh, "#fff");
+  const pupil = tl > .85 ? 1 : 2, jitter = tl > .7 ? rand(-1, 1) : 0;
+  px(hx + 8 + jitter, hy + 13, pupil, pupil, "#000"); px(hx + 19 + jitter, hy + 13, pupil, pupil, "#000");
+  // mouth
+  const open = Math.max(S.scream, S.slam > 0 ? .8 : 0, S.typing > 0 ? tl * .6 : 0);
+  if (open > .15) { px(hx + 8, hy + 22, 12, 3 + open * 8, "#3a0000"); px(hx + 9, hy + 22, 10, 2, "#fff"); }
+  else if (tl < .3) px(hx + 9, hy + 24, 10, 2, "#7a3a2a");
+  else px(hx + 8, hy + 25, 12, 2, "#5a1a1a");
+  // veins
+  if (tl > .5) { px(hx + 3, hy + 2, 1, 4, "#a00"); px(hx + 4, hy + 4, 3, 1, "#a00"); }
+  if (tl > .75) { px(hx + 22, hy + 3, 1, 5, "#a00"); px(hx + 20, hy + 5, 3, 1, "#a00"); px(hx + 12, hy + 1, 4, 1, "#a00"); }
+  // sweat and steam
+  if (tl > .7) px(hx + 27, hy + 10 + (t * 30 % 14), 2, 3, "#7df9ff");
+  if (tl > .85) for (let i = 0; i < 3; i++) px(hx - 6 - i * 3 + Math.sin(t * 9 + i) * 2, hy + 12 - i * 5 - (t * 40 % 8), 3, 3, "#ddd8");
+  // headset (flies off on a scream)
+  if (S.headset > 0) { const k = 1 - S.headset; px(hx - 3 + k * 60, hy - 6 - k * 80, 34, 3, "#111"); }
+  else { px(hx - 3, hy - 6, 34, 3, "#111"); px(hx - 5, hy + 10, 5, 10, "#111"); px(hx + 28, hy + 10, 5, 10, "#111"); }
+  // arms
+  const up = S.slam > .15;
+  const ty = S.typing > 0 ? Math.sin(t * 60) * 2 : 0;
+  if (up) { px(38, 40, 8, 30, skin); px(82, 40, 8, 30, skin); }
+  else { px(36, 84 + ty, 14, 7, skin); px(78, 84 - ty, 14, 7, skin); }
+  cc.restore();
+  // desk and keyboard
+  px(0, 92, 144, 16, "#3a2414"); px(30, 90, 68, 5, "#222");
+  for (let i = 0; i < 8; i++) px(32 + i * 8, 91, 6, 2, S.typing > 0 && Math.random() < .5 ? "#ff3344" : "#555");
+  if (tl < .4) { px(110, 78, 7, 14, "#36ff8f"); px(110, 78, 7, 3, "#aaa"); }
+  // live overlay text
+  cc.fillStyle = "#fff"; cc.font = "7px monospace"; cc.fillText("CAM", 3, 104);
+}
+
+// ---------- the game the agents build ----------
+const gc = $("game"), g = gc.getContext("2d");
+const dave = { x: 30, y: 0, vy: 0, ground: false };
+const enemy = { x: 500 };
+let coins = [], gameAcc = 0, cloudX = 0, jumpCd = 0, boss = 0;
+function resetCoins() { coins = []; for (let x = 120; x < 560; x += 50) coins.push({ x, y: 200, got: false }); }
+resetCoins();
+const F = n => S.features > n;
+function drawDave(x, y, s = 1, flip = false, spin = 0) {
+  if (has("nan")) { g.fillStyle = "#f33"; g.font = "bold 16px monospace"; g.fillText("NaN", x - 4, y + 20); return; }
+  g.save(); g.translate(x + 8 * s, y + 12 * s); if (spin) g.rotate(spin); if (flip) g.scale(-1, 1);
+  const c = F(7) ? null : "#aaa";
+  const r = (dx, dy, w, h, col) => { g.fillStyle = c || col; g.fillRect((dx - 8) * s, (dy - 12) * s, w * s, h * s); };
+  r(0, 0, 16, 24, "#ff8a1f");         // orange hoodie Dave
+  r(2, 2, 12, 9, "#f1c27d");          // face
+  r(3, 4, 10, 3, "#111");             // sunglasses
+  r(0, 0, 16, 2, "#ff8a1f");          // hood rim
+  r(3, 20, 4, 4, "#333"); r(9, 20, 4, 4, "#333");
+  g.restore();
+}
+function drawGame(dt, t) {
+  const lag = has("lag");
+  gameAcc += dt; if (lag && gameAcc < .25) return; const step = lag ? gameAcc : dt; gameAcc = 0;
+  const cobol = has("cobol");
+  if (!has("leak")) { g.fillStyle = cobol ? "#000" : F(7) ? "#5c94fc" : "#222"; g.fillRect(0, 0, 640, 300); }
+  gc.style.transform = has("flip") ? "rotate(180deg)" : "";
+  gc.style.filter = (F(7) ? "" : "grayscale(1) ") + (cobol ? "sepia(1) hue-rotate(70deg) saturate(5)" : "");
+  if (S.features === 0) {
+    g.fillStyle = "#666"; g.font = "16px monospace"; g.textAlign = "center";
+    g.fillText("game.rs: 0 lines. Tell the agents what to build.", 320, 150); g.textAlign = "left"; return;
+  }
+  // clouds
+  if (F(8)) { cloudX = (cloudX + step * 20) % 800; g.fillStyle = "#fff"; for (let i = 0; i < 4; i++) { const x = (i * 200 - cloudX + 800) % 800 - 80; g.fillRect(x, 30 + i * 12, 60, 14); g.fillRect(x + 10, 22 + i * 12, 36, 10); } }
+  // floor
+  const floorY = 250;
+  if (F(2)) { g.fillStyle = cobol ? "#0f0" : "#c84c0c"; g.fillRect(0, floorY, 640, 50); g.fillStyle = cobol ? "#060" : "#8a2c00"; for (let x = 0; x < 640; x += 20) g.fillRect(x, floorY, 2, 50); }
+  // flag
+  if (F(6)) { g.fillStyle = "#ddd"; g.fillRect(600, 130, 3, 120); g.fillStyle = "#36ff8f"; g.fillRect(603, 130, 22, 14); }
+  // boss
+  if (F(9)) { boss += step; const by = floorY - 70 + Math.sin(boss * 2) * 10; g.fillStyle = "#7a00a0"; g.fillRect(520, by, 60, 70); g.fillStyle = "#fff"; g.fillRect(530, by + 15, 12, 12); g.fillRect(558, by + 15, 12, 12); g.fillStyle = "#000"; g.font = "10px monospace"; g.fillText("TECH DEBT", 522, by - 4); }
+  // coins
+  if (F(4)) for (const c of coins) if (!c.got) {
+    g.fillStyle = "#ffd23f";
+    const w = has("spin") ? Math.abs(Math.sin(t * 90)) * 12 + 1 : 10;
+    g.fillRect(c.x + 5 - w / 2, c.y, w, 14);
+  }
+  // physics
+  const dir = has("backwards") ? -1 : 1, speed = (has("jitter") ? rand(40, 300) : 110) * (S.onBreak > 0 ? 2.5 : 1);
+  dave.x += dir * speed * step;
+  if (dave.x > 640) { dave.x = -20; resetCoins(); if (F(6)) { S.laps++; } }
+  if (dave.x < -30) { dave.x = 640; resetCoins(); }
+  const scale = has("giant") ? 4 : has("tiny") ? .15 : 1, h = 24 * scale;
+  if (F(1)) {
+    dave.vy += 900 * step; dave.y += dave.vy * step;
+    if (F(2) && !has("noclip") && dave.y + h >= floorY) { dave.y = floorY - h; dave.vy = 0; dave.ground = true; } else dave.ground = false;
+    if (dave.y > 340) { dave.y = -40; dave.vy = 0; }
+  } else dave.y = 120 + Math.sin(t * 2) * 10;
+  jumpCd -= step;
+  if (F(3) && dave.ground && (jumpCd < 0 || (F(5) && Math.abs(enemy.x - dave.x) < 60) || S.onBreak > 0 && Math.random() < .1)) { dave.vy = -420; jumpCd = rand(.6, 1.8); }
+  if (has("jitter")) dave.y += rand(-6, 6);
+  // enemy
+  if (F(5)) {
+    enemy.x -= 60 * step; if (enemy.x < -20) enemy.x = 660;
+    if (has("enemydave")) drawDave(enemy.x, floorY - 24, 1, true);
+    else { g.fillStyle = cobol ? "#0f0" : "#7a3a10"; g.fillRect(enemy.x, floorY - 18, 20, 18); g.fillStyle = "#fff"; g.fillRect(enemy.x + 4, floorY - 14, 4, 4); g.fillRect(enemy.x + 12, floorY - 14, 4, 4); }
+    if (Math.abs(enemy.x - dave.x) < 14 && dave.y + h > floorY - 18 && dave.ground) { S.deaths++; dave.x = 0; dave.y = 0; }
+  }
+  // coins pickup
+  if (F(4)) for (const c of coins) if (!c.got && Math.abs(c.x - dave.x) < 14 * scale && Math.abs(c.y - dave.y) < 30 * scale) { c.got = true; S.coins++; if (Math.random() < .3) beep(1200, .05, "square", .03); }
+  // draw Dave(s)
+  let dy = dave.y;
+  const inverted = has("inverted");
+  if (inverted) dy = 300 - dave.y - h - 50;
+  const spin = has("spin") ? t * 40 : 0;
+  drawDave(dave.x, dy, scale, dir < 0, spin);
+  if (has("clones")) for (let i = 1; i <= 6; i++) drawDave(dave.x - i * 22 * dir, dy - Math.sin(t * 8 + i) * 20, scale, dir < 0, spin);
+  if (F(10)) { g.globalAlpha = .5; for (let i = 0; i < 3; i++) { drawDave((dave.x + 150 * (i + 1)) % 640, dy, 1); g.fillStyle = "#fff"; g.font = "9px monospace"; g.fillText("xX_dave_" + i + "_Xx", (dave.x + 150 * (i + 1)) % 640 - 10, dy - 6); } g.globalAlpha = 1; }
+  // overlays
+  g.fillStyle = "#fff"; g.font = "12px monospace";
+  if (F(4)) g.fillText("COINS " + S.coins, 10, 18);
+  g.fillText("DEATHS " + S.deaths, 100, 18);
+  if (F(11)) { g.fillStyle = "#ff3344"; g.fillRect(430, 8, 200, 22); g.fillStyle = "#fff"; g.fillText("BUY THE BATTLE PASS 9.99", 436, 23); }
+  if (F(12)) { g.save(); g.globalAlpha = .25; g.fillStyle = "#fff"; g.font = "bold 40px monospace"; g.translate(320, 150); g.rotate(-.3); g.textAlign = "center"; g.fillText("RIGHT CLICK PROTECTED", 0, 0); g.restore(); }
+  if (S.onBreak > 0) { g.fillStyle = "#7df9ff"; g.font = "bold 14px monospace"; g.fillText("AGENTS ARE PLAYING. DO NOT DISTURB.", 180, 60); }
+  if (has("noclip") && dave.y > 260) { g.fillStyle = "#ff3344"; g.font = "12px monospace"; g.fillText("Dave has been falling for " + Math.floor(t % 60) + " minutes", 200, 290); }
+}
+
+// ---------- main loop ----------
+let last = performance.now(), chatAcc = 0;
+function frame(now) {
+  const dt = Math.min(.05, (now - last) / 1000); last = now; const t = now / 1000;
+  // microphone
+  const lvl = readMic(); S.scream = lvl > .3 ? lvl : S.scream * .9;
+  $("micBar").style.width = (lvl * 100) + "%";
+  if (lvl > .3 && S.fallen <= 0 && !S.locked) {
+    S.tilt = clamp(S.tilt + lvl * 30 * dt, 0, 100); S.screamTotal += dt;
+    work(lvl * dt * Math.sqrt(S.agents) * S.mult * 1.5, lvl);
+    if (Math.random() < lvl * dt * .6) addBug();
+    if (Math.random() < dt * 6) chat("rage", pick(["EARS 💀", "MY HEADPHONES", "AAAAAAAA", "volume warning", "he's screaming at a GPU"]));
+    S.shake = Math.max(S.shake, lvl * 18);
+    if (lvl > .8 && S.headset <= 0) { S.headset = 1; bigText("HEADSET DOWN", "#ff3344"); }
+    if (Math.random() < dt * 3) { const c = $("cam").getBoundingClientRect(); explode(c.left + c.width / 2, c.top + c.height * .5, lvl); }
+    if (S.screamTotal > 5) toast("Neighbours complained", "Screamed for 5 seconds.");
+  }
+  if (S.headset > 0) S.headset = Math.max(0, S.headset - dt * .5);
+  // tilt and meltdown
+  if (S.fallen <= 0 && S.tilt >= 100) fall();
+  if (S.fallen > 0) {
+    S.fallen -= dt; $("techSub").textContent = `streamer has left the chair (vertically). Back in ${Math.ceil(S.fallen)}`;
+    if (S.fallen <= 0) { $("tech").style.display = "none"; S.tilt = 40; S.combo = 0; }
+  } else S.tilt = Math.max(0, S.tilt - dt * (S.tilt > 60 ? 4 : 2.5));
+  if (S.onBreak > 0) S.onBreak -= dt;
+  S.slam = Math.max(0, S.slam - dt); S.typing = Math.max(0, S.typing - dt);
+  if (!S.locked) S.quota = Math.min(100, S.quota + dt * 1.2);
+  // viewers chase the chaos
+  if (S.tilt < 15) S.calmTime += dt; else S.calmTime = 0;
+  const target = 140 + S.tilt * 25 + S.bugs.length * 60 + S.combo * 200 + S.features * 40 + S.agents * 10 - S.calmTime * 15;
+  S.viewers += (Math.max(30, target) - S.viewers) * dt * .4 + rand(-3, 3);
+  S.peak = Math.max(S.peak, S.viewers);
+  // chat flow
+  chatAcc += dt * (.4 + S.tilt * .06 + S.combo * .6);
+  while (chatAcc > 1) { chatAcc--; chat(S.tilt > 50 ? "rage" : S.bugs.length && Math.random() < .3 ? "bug" : S.tilt < 15 ? "calm" : pick(["rage", "bug", "calm"])); }
+  // panels: wobble, drift, hue
+  const tl = S.tilt / 100, sh = S.shake;
+  document.querySelectorAll(".panel").forEach((p, i) => {
+    const r = Math.sin(t * (2 + i) + i) * tl * tl * 6 + (Math.random() - .5) * sh * .3;
+    const dx = Math.sin(t * (1.3 + i * .7) + i) * tl * tl * 30 + (Math.random() - .5) * sh;
+    const dy = Math.cos(t * (1.7 + i * .5) + i) * tl * tl * 20 + (Math.random() - .5) * sh;
+    const s = 1 + Math.sin(t * 8 + i) * tl * tl * .03 + (S.slam > 0 ? .02 : 0);
+    p.style.transform = `translate(${dx}px,${dy}px) rotate(${r}deg) scale(${s})`;
+  });
+  S.shake = Math.max(0, S.shake - dt * 30);
+  S.hue = S.combo >= 5 ? (S.hue + dt * 400) % 360 : 0;
+  $("app").style.filter = (S.hue ? `hue-rotate(${S.hue}deg) ` : "") + (tl > .8 ? `saturate(${1 + (tl - .8) * 8}) contrast(${1 + (tl - .8)})` : "");
+  document.body.style.background = tl > .5 ? `rgb(${Math.floor(40 * tl + Math.random() * 30 * tl)},0,0)` : "";
+  // hud
+  $("viewers").textContent = Math.floor(S.viewers).toLocaleString();
+  $("agents").textContent = S.agents; $("features").textContent = `${S.features}/${FEATURES.length}`; $("bugs").textContent = S.bugs.length;
+  $("quota").style.width = S.quota + "%"; $("quota").style.background = S.quota < 25 ? "var(--red)" : "var(--green)";
+  $("multBox").textContent = S.rust ? `🦀 x${S.mult}` : "";
+  $("tiltBar").style.width = S.tilt + "%";
+  $("tiltLabel").textContent = S.fallen > 0 ? "ON THE FLOOR" : ["CALM", "ANNOYED", "TILTED", "MELTDOWN", "CHAIR CRITICAL"][Math.min(4, Math.floor(S.tilt / 20))] + ` ${Math.floor(S.tilt)}%`;
+  $("comboBox").textContent = S.combo >= 2 ? `RAGE x${S.combo}` : "";
+  $("comboBox").style.transform = `scale(${1 + S.combo * .08}) rotate(${Math.sin(t * 20) * S.combo}deg)`;
+  $("issues").innerHTML = "";
+  $("issues").append("KNOWN ISSUES: ");
+  if (!S.bugs.length) $("issues").append("none (suspicious)");
+  S.bugs.forEach((b, i) => { const e = document.createElement("b"); e.textContent = b[1]; $("issues").append(e, i < S.bugs.length - 1 ? ", " : ""); });
+  if (S.bugs.length >= 10) toast("Feature complete", "Ten known issues. Ship it.");
+  drawCam(dt, t); drawGame(dt, t); drawFx(dt);
+  requestAnimationFrame(frame);
+}
+
+// ---------- input ----------
+$("prompt").onsubmit = e => { e.preventDefault(); const v = $("input").value; $("input").value = ""; submit(v); };
+$("input").addEventListener("keydown", e => {
+  audio();
+  S.typing = .2;
+  if (e.key.length === 1 && e.key >= "A" && e.key <= "Z") { S.tilt = clamp(S.tilt + .5, 0, 100); if (Math.random() < .3) beep(rand(200, 500), .03, "square", .03); }
+  if (e.key === "!") { S.tilt = clamp(S.tilt + 1.2, 0, 100); S.shake = Math.max(S.shake, 4); const r = $("input").getBoundingClientRect(); emojiBurst(r.left + rand(20, r.width), r.top, ["❗", "💢"], 2); }
+});
+$("grassBtn").onclick = () => { S.locked = false; S.quota = 100; S.viewers *= .5; $("lock").style.display = "none"; term("SYSTEM: 6 days later. Half of chat left. The agents forgot everything.", "sys"); };
+$("clipBtn").onclick = () => {
+  $("clipLine").textContent = S.best.line ? `"${S.best.line}"` : "(no meltdown yet. Coward.)";
+  $("clipStats").textContent = `peak viewers ${Math.floor(S.peak).toLocaleString()}, ${S.bugs.length} bugs shipped, ${S.agents} agents, ${S.deaths} Dave deaths`;
+  $("clip").style.display = "flex";
+};
+$("clipClose").onclick = () => $("clip").style.display = "none";
+document.addEventListener("click", e => { if (e.target.tagName !== "BUTTON") $("input").focus(); });
+
+term("SYSTEM: stream started. 1 agent online. Quota: full. Sanity: questionable.", "sys");
+term("SYSTEM: tip: try 'add a character' calmly, then 'ADD THE FLOOR NOW!!!!!', then 'SWARM IT'.", "sys");
+chatBurst("calm", 4);
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
