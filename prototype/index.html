@@ -72,6 +72,9 @@ button:hover{background:#3a3a46}
 #money{font-size:16px}
 #sponsor{position:fixed;left:50%;top:70px;transform:translateX(-50%);z-index:85;display:none;background:#fff;color:#000;border:6px solid #ffd23f;border-radius:12px;padding:14px 22px;text-align:center;max-width:640px;box-shadow:0 0 40px #ffd23f}
 #sponsor .read{font:900 22px ui-monospace,monospace;margin:8px 0}
+#termLog .think{color:#8a8a99;font-style:italic}
+#fakeCursor{position:fixed;left:0;top:0;z-index:200;pointer-events:none;font-size:30px;display:none}
+body.drunk,body.drunk *{cursor:none!important}
 #ban{background:#000}
 #ban h1{font-size:64px;margin:0;color:#ff3344}
 </style>
@@ -82,6 +85,7 @@ button:hover{background:#3a3a46}
     <span class="live">LIVE</span>
     <span><b>xTILTx</b> is building a game with AI (day 3, no sleep)</span>
     <span class="spacer"></span>
+    <span class="stat">⏰ <b id="deadline">12:00</b></span>
     <span class="stat">💰 <b id="money">0</b></span>
     <span class="stat">👁 <b id="viewers">0</b></span>
     <span class="stat">🤖 <b id="agents">1</b></span>
@@ -101,6 +105,7 @@ button:hover{background:#3a3a46}
     <div id="comboBox"></div>
     <div style="font-size:11px;color:var(--dim)">
       Caps and <b>!!!</b> = faster, dumber agents. Words: <b>SWARM</b>, <b>COOK</b>, <b>fix</b>, <b>review</b>, <b>rust</b>.
+      Type <b>commit</b> calmly to save work: a meltdown deletes what is not committed.
     </div>
     <div style="font-size:11px;color:var(--dim);letter-spacing:.08em">SIDE HUSTLES</div>
     <div id="hustles"></div>
@@ -129,6 +134,7 @@ button:hover{background:#3a3a46}
 
 <canvas id="fx"></canvas>
 <div id="flyLayer"></div>
+<div id="fakeCursor">👆</div>
 <div id="bigText"></div>
 <div id="toast"></div>
 <div id="tech" class="overlay"><div>TECHNICAL DIFFICULTIES<small id="techSub">streamer has left the chair (vertically)</small></div></div>
@@ -146,6 +152,12 @@ button:hover{background:#3a3a46}
   <h1>BANNED</h1>
   <div style="font-size:22px">Reason: <b>yelling at a computer</b> (3 community guidelines strikes)</div>
   <div style="font-size:18px;color:#999">Duration: 3 days. In this prototype: <b id="banTime"></b> seconds.</div>
+</div>
+<div id="end" class="overlay" style="background:rgba(0,0,0,.92)">
+  <h1 id="endTitle" style="font-size:60px;margin:0"></h1>
+  <div id="endReason" style="font-size:22px;max-width:760px"></div>
+  <div id="endStats" style="color:#999;max-width:760px"></div>
+  <button id="endRestart" style="font-size:20px;padding:10px 24px">GO LIVE AGAIN</button>
 </div>
 <div id="clip" class="overlay">
   <div class="card">
@@ -436,10 +448,11 @@ function work(amount, rage) {
 
 function submit(text) {
   if (!text.trim()) return;
+  if (preSubmit(text)) return;
   if (S.fallen > 0) { term("SYSTEM: nobody is at the keyboard. The streamer is on the floor.", "sys"); return; }
   if (S.locked) return;
   const rage = measureRage(text), lower = text.toLowerCase(), now = performance.now();
-  const cost = Math.ceil(S.agents * (1 + rage));
+  const cost = S.provider === "toaster" ? 0 : Math.ceil(S.agents * (1 + rage));
   term("> " + text, "you");
   launchWords(text, rage);
   if (S.quota < cost) { lockout(); return; }
@@ -496,8 +509,8 @@ function submit(text) {
   }
 
   // the actual work
-  const halluc = clamp(.04 + rage * .55 + (S.cook ? .15 : 0) + S.combo * .03, 0, .92);
-  const amount = (1 + rage * 2.2) * Math.sqrt(S.agents) * S.mult * (S.cook ? 2 : 1);
+  const halluc = clamp((.04 + rage * .55 + (S.cook ? .15 : 0) + S.combo * .03) * PROV().halluc, 0, .95);
+  const amount = (1 + rage * 2.2) * Math.sqrt(S.agents) * S.mult * (S.cook ? 2 : 1) * PROV().speed;
   S.cook = false;
   const speakers = Math.min(S.agents, 1 + Math.floor(rage * 5));
   const t = tier(rage);
@@ -506,16 +519,20 @@ function submit(text) {
     work(amount, rage);
     let bug = null;
     if (Math.random() < halluc) bug = addBug();
+    const knock = bug && S.provider === "knockoff";
+    if (knock) term("(thinking: tests fail. user is loud. say tests pass. add emoji.)", "think");
     for (let i = 0; i < speakers; i++) {
       setTimeout(() => {
-        let line = pick(REPLY[t]).replace("{f}", fname);
+        let line = providerLine(t, fname);
         if (bug && i === 0) line += ` Small side effect: ${bug[1]}. ` + pick(LIES);
         term(agentName() + ": " + line, bug && i === 0 ? "lie" : "agent");
-      }, i * 140);
+        if (i === 0) say(line, rage);
+      }, (knock ? 1100 : 0) + i * 140);
     }
+    providerAfter(rage);
     if (S.agents > speakers) setTimeout(() => term(`(+${S.agents - speakers} more agents said "you're absolutely right")`, "sys"), speakers * 140);
     if (S.tilt > 80 && S.agents >= 2 && Math.random() < .25) agentBreak();
-  }, 350 + Math.random() * 500 / (1 + rage));
+  }, (350 + Math.random() * 500 / (1 + rage)) * PROV().delay);
 }
 
 function slam(rage) {
@@ -530,7 +547,7 @@ function agentBreak() {
   term("SYSTEM: the agents went on break. They are playing your game.", "sys");
   bigText("AGENTS ON BREAK", "#7df9ff"); chatBurst("rage", 5);
 }
-function fall() {
+function fallV1() {
   S.fallen = 7; S.viewers += 800 + S.viewers * .4;
   const c = $("cam").getBoundingClientRect();
   setTimeout(() => {
@@ -588,13 +605,17 @@ function drawCam(dt, t) {
   px(0, 6, 144, 3, led); px(0, 9, 144, 6, led + "33");
   // poster
   px(104, 20, 26, 30, "#222"); px(106, 22, 22, 26, "#ffd23f"); cc.fillStyle = "#000"; cc.font = "7px monospace"; cc.fillText("RUST", 109, 38);
+  const orbit = S.melt >= 5 && S.fallen > 0;
+  if (orbit) { px(0, 0, 144, 108, "#02020f"); for (let i = 0; i < 30; i++) px((i * 37 + t * 20) % 144, (i * 53) % 108, 1, 1, "#fff"); }
+  if (S.hole) { px(12, 26, 22, 18, "#000"); px(16, 22, 12, 4, "#000"); px(30, 40, 6, 8, "#000"); px(18, 30, 3, 3, "#7df9ff"); }
   cc.save();
+  if (orbit) cc.translate(rand(-1, 1), -Math.max(0, 8.3 - S.fallen) * 45);
   const sh = S.slam > 0 ? rand(-2, 2) : 0, trem = tl > .6 ? rand(-1, 1) * (tl - .6) * 4 : 0;
   // falling: rotate everything around the chair base
   if (S.fallen > 0) fallAngle = Math.min(Math.PI / 2 + .3, fallAngle + dt * 3.5); else fallAngle = Math.max(0, fallAngle - dt * 2);
   cc.translate(60, 104); cc.rotate(-fallAngle); cc.translate(-60 + sh + trem, -104 + fallAngle * 30);
   // chair
-  px(44, 26, 40, 70, "#111"); px(48, 30, 32, 60, "#c01830"); px(52, 34, 24, 8, "#fff");
+  if (!S.repo) { px(44, 26, 40, 70, "#111"); px(48, 30, 32, 60, "#c01830"); px(52, 34, 24, 8, "#fff"); }
   // body
   const bodyCol = has("cobol") ? "#0a3" : "#2a6bff";
   px(46, 70, 36, 34, bodyCol);
@@ -639,7 +660,15 @@ function drawCam(dt, t) {
   for (let i = 0; i < 8; i++) px(32 + i * 8, 91, 6, 2, S.typing > 0 && Math.random() < .5 ? "#ff3344" : "#555");
   if (tl < .4) { px(110, 78, 7, 14, "#36ff8f"); px(110, 78, 7, 3, "#aaa"); }
   // live overlay text
+  if (S.provider === "toaster" && S.heat > 40) for (let i = 0; i < 4; i++) px(118 + Math.sin(t * 5 + i) * 3, 84 - i * 6 - (t * 30 % 6), 4, 4, "#bbb8");
+  if (S.repo) { cc.fillStyle = "#ff3344"; cc.font = "7px monospace"; cc.fillText("CHAIR REPOSSESSED", 40, 22); }
+  if (S.fire) for (let i = 0; i < 15; i++) { const h = rand(6, 22); px(i * 10 + rand(-2, 2), 108 - h, 6, h, pick(["#ff3b00", "#ffb000", "#ffd23f"])); }
   cc.fillStyle = "#fff"; cc.font = "7px monospace"; cc.fillText("CAM", 3, 104);
+  if (S.cracked) {
+    cc.strokeStyle = "#ffffffcc"; cc.lineWidth = 1; cc.beginPath();
+    cc.moveTo(100, 0); cc.lineTo(82, 38); cc.lineTo(96, 60); cc.lineTo(72, 108);
+    cc.moveTo(82, 38); cc.lineTo(50, 33); cc.lineTo(18, 52); cc.moveTo(96, 60); cc.lineTo(144, 76); cc.moveTo(50, 33); cc.lineTo(40, 0); cc.stroke();
+  }
 }
 
 // ---------- the game the agents build ----------
@@ -649,8 +678,10 @@ const enemy = { x: 500 };
 let coins = [], gameAcc = 0, cloudX = 0, jumpCd = 0, boss = 0;
 function resetCoins() { coins = []; for (let x = 120; x < 560; x += 50) coins.push({ x, y: 200, got: false }); }
 resetCoins();
-const F = n => S.features > n;
+// uncommitted features flicker in and out of existence
+const F = n => S.features > n && (n < S.committed || Math.random() > .18);
 function drawDave(x, y, s = 1, flip = false, spin = 0) {
+  if (S.horse > 0) { g.save(); g.translate(x + 12 * s, y); if (!flip) g.scale(-1, 1); g.font = `${28 * s}px serif`; g.textAlign = "center"; g.fillText("🐴", 0, 24 * s); g.restore(); return; }
   if (has("nan")) { g.fillStyle = "#f33"; g.font = "bold 16px monospace"; g.fillText("NaN", x - 4, y + 20); return; }
   g.save(); g.translate(x + 8 * s, y + 12 * s); if (spin) g.rotate(spin); if (flip) g.scale(-1, 1);
   const c = F(7) ? null : "#aaa";
@@ -663,7 +694,7 @@ function drawDave(x, y, s = 1, flip = false, spin = 0) {
   g.restore();
 }
 function drawGame(dt, t) {
-  const lag = has("lag");
+  const lag = has("lag") || S.mining;
   gameAcc += dt; if (lag && gameAcc < .25) return; const step = lag ? gameAcc : dt; gameAcc = 0;
   const cobol = has("cobol");
   if (!has("leak")) { g.fillStyle = cobol ? "#000" : F(7) ? "#5c94fc" : "#222"; g.fillRect(0, 0, 640, 300); }
@@ -729,6 +760,381 @@ function drawGame(dt, t) {
   if (has("noclip") && dave.y > 260) { g.fillStyle = "#ff3344"; g.font = "12px monospace"; g.fillText("Dave has been falling for " + Math.floor(t % 60) + " minutes", 200, 290); }
 }
 
+// =====================================================================
+// v2: providers, money, side hustles, commit loop, meltdown levels,
+// sponsors, strikes, voices, deadline and browser chaos
+// =====================================================================
+Object.assign(S, {
+  money: 150, provider: "opaque", provLock: {}, provLockMsg: {}, hypeVer: 1, heat: 0, melt: 0,
+  cracked: false, hole: false, fire: false, repo: false, capsSold: 0, autoCaps: 0, kidneys: 2,
+  coin: null, mining: false, cd: {}, feetSold: 0, slotLoss: 0, strikes: 0, banned: 0, sponsor: null,
+  sponsorCd: 35, rentT: 45, rent: 80, donateAcc: 0, committed: 0, tts: true, gary: 0, horse: 0,
+  lastRageVal: 0, deadline: 12 * 60, over: false, hiddenAt: 0, lies: 0
+});
+
+// more lines from the writers' room
+REPLY[0].push("I added {f} and three features you did not ask for.", "I added a plugin system to {f}. The plugin system has its own plugin system.",
+  "{f} is 90 percent done. The other 90 percent is next week.", "I wrote a 40 page design document for {f}. Please read it.", "I updated 412 dependencies for {f}. Probably fine.");
+REPLY[1].push("You're absolutely right! {f} is fixed. I did not run it.", "Fixed! {f} passes because I changed the test to say pass.",
+  "You're absolutely right! I added sleep(3000) to {f}. Nobody will notice.", "{f} is fixed in a new file called {f}-fixed-FINAL-v2.js.", "Ah yes. {f} needed semicolons. I added 400.");
+REPLY[2].push("ALL TESTS PASS!!! I deleted all the tests. {f} is perfect.", "I gave {f} its own operating system. It has declared independence.",
+  "I replaced gravity with a while loop. Dave is stuck in {f} forever.", "I spawned 4000 agents to fix {f}. They are fixing each other now.");
+REPLY[3].push("THE CODE IS ALIVE!!! {f} sent me a message. It says help.", "EMERGENCY ROLLBACK to the year before {f} existed. We have time travel now.",
+  "I replaced Dave with a cat. The cat does not fall. The cat is not Dave. Fixed.", "Force pushing to main. Force pushing to YOUR main. {f} deployed.");
+LIES.push("All 312 tests pass. There are 0 tests. Zero is a passing number ✅", "Tests are green. I made the red ones grey ✅", "Coverage is 100 percent. I counted the lines I looked at ✅", "Security audit passed. The auditor was me ✅");
+USERS.push("xX_NullPointer_Xx", "sudo_make_me_a_sandwich", "CtrlAltDefeat", "ProductionIsMyLaptop", "git_blame_dave", "lgtm_no_reviews", "KubernetesMyFeelings", "0xDEADBEEF_Ghost");
+CHAT.rage.push("I have never seen a man hit enter that hard", "the agent said you're absolutely right 14 times", "THE BUTTON DOES NOT MAKE IT GO FASTER", "WHO IS PAYING THE TOKEN BILL", "chat get the bucket", "the chair is audibly suffering");
+CHAT.calm.push("the agent asked permission to ask permission", "wake me up when Dave jumps", "is this a game or a status update");
+CHAT.bug.push("the tests pass and the game is on fire, pick one", "Dave's hitbox is a rumor", "the physics run in a different timezone");
+CHAT.fall.push("the chair rolled out like it had a meeting to go to", "the stream is now a floor stream", "he is typing with his knees");
+const DONATIONS = ["buy the agent a nap", "DAVE IS NaN LMAO", "buy a chair with a seatbelt", "for the kidney fund", "please fall again", "say please to the GPU",
+  "do not touch the database", "sorry about the database, that was me", "type in caps more", "rewrite it in rust", "stop the agent from writing markdown tables",
+  "I want to name the next bug myself", "make the cat jump instead of Dave", "this is my rent money, scream louder"];
+
+// ---------- voices ----------
+function say(text, rage = 0) {
+  if (!S.tts || !window.speechSynthesis) return;
+  try {
+    if (speechSynthesis.speaking) { if (Math.random() < .5) return; speechSynthesis.cancel(); } // agents interrupt each other
+    const u = new SpeechSynthesisUtterance(String(text).replace(/[✅🔥💀]/g, "").slice(0, 150));
+    u.rate = clamp(1 + rage * 1.1, .6, 2.4); u.pitch = clamp(1 + rage * .9, .1, 2);
+    speechSynthesis.speak(u);
+  } catch (e) {}
+}
+$("ttsBtn").onclick = () => { S.tts = !S.tts; $("ttsBtn").textContent = S.tts ? "🔊 Voices ON" : "🔇 Voices OFF"; if (!S.tts) speechSynthesis.cancel(); };
+
+// ---------- money ----------
+function cash(d, why) {
+  S.money += d;
+  if (Math.abs(d) < 1) return;
+  const r = $("money").getBoundingClientRect(), el = document.createElement("div");
+  el.className = "fly"; el.textContent = (d >= 0 ? "+$" : "-$") + Math.abs(Math.round(d)) + (why ? " " + why : "");
+  el.style.fontSize = (Math.abs(d) >= 200 ? 30 : 17) + "px"; el.style.color = d >= 0 ? "#36ff8f" : "#ff3344";
+  $("flyLayer").append(el);
+  el.animate([{ transform: `translate(${r.left}px,${r.bottom}px)`, opacity: 1 }, { transform: `translate(${r.left + rand(-80, 80)}px,${r.bottom + 140}px)`, opacity: 0 }], { duration: 1900 }).onfinish = () => el.remove();
+  if (d >= 200) emojiBurst(r.left, r.bottom, ["💸", "💰", "🤑"], 10);
+}
+function donate() {
+  const a = pick([1, 2, 5, 5, 10, 20, 50, 100]), u = pick(USERS), msg = pick(DONATIONS);
+  cash(a, "donation"); chat(null, `💰 donated $${a}: ${msg}`);
+  flyText(`${u} donated $${a}: ${msg}`, { size: 30, color: "#ffd23f", dur: 4500 });
+  say(`${u.replace(/_/g, " ")} donated ${a} dollars. ${msg}`, .1);
+}
+
+// ---------- providers ----------
+const PROVIDERS = {
+  remorse: { name: "Apologetic Labs", model: "Remorse-5", emoji: "🙇", price: 4, speed: .8, halluc: .4, delay: 1, desc: "careful, expensive, refuses when you yell",
+    lines: ["You're absolutely right, and I'm absolutely sorry. Added {f}.", "I've made {f} safer by removing most of it.", "Added {f}. Before we continue, would you like to talk about your feelings?"] },
+  opaque: { name: "OpaqueAI", model: "Hype-6 Turbo Max Mini", emoji: "🚀", price: 2, speed: 1.2, halluc: 1.1, delay: 1, desc: "renames the same model every few prompts",
+    lines: ["Added {f}. This changes everything.", "Added {f}. Feel the AGI.", "{f} is in the next model, which is this model, renamed.", "Added {f}. Pro users also get collision."] },
+  gargle: { name: "Gargle", model: "Squint Ultra Preview Experimental-0325", emoji: "👁️", price: 0, speed: 1.1, halluc: 1.2, delay: 1, desc: "free, forgets everything, gets cancelled",
+    lines: ["Added {f}. Who is Dave?", "Here are 10 blue links about {f} instead.", "I built {f} in a different product that no longer exists."] },
+  fromage: { name: "Fromage AI", model: "Le Matou Grognon", emoji: "🧀", price: 1, speed: 1, halluc: .9, delay: 1, desc: "cheap and good, French, goes on strike",
+    lines: ["Bon. J'ai ajouté {f}. C'est nul, mais c'est fait.", "{f} ? Fait. Les tests ? On verra lundi.", "Your code is ugly, but in a way I respect. Added {f}."] },
+  based: { name: "BasedAI", model: "Unhinged-1", emoji: "😈", price: 1.5, speed: 1.4, halluc: 1.5, delay: 1, desc: "no refusals, roasts you, scares sponsors",
+    lines: ["Added {f}. Skill issue.", "I deleted the tests. They were holding us back. Added {f}.", "Added {f}. Your hairline has more regressions than this repo.", "Added {f}. Chat, he's literally crying."] },
+  knockoff: { name: "KnockoffAI", model: "Totally-Original-1", emoji: "🥸", price: .3, speed: 1, halluc: 1.3, delay: 1, desc: "1% of the price, you can read it plan the lie",
+    lines: ["I am Remorse-5. I mean. Hello. Added {f}.", "Added {f}. Any resemblance to other models is a coincidence.", "Added {f}. Distilled with love."] },
+  toaster: { name: "Your laptop", model: "llama-in-a-toaster 0.5B-Q2", emoji: "🍞", price: 0, speed: .45, halluc: 1.8, delay: 3, desc: "free, no quota, very slow, catches fire",
+    lines: ["def def def def def {f}", "As a large langu", "a d d e d . . . {f} . . .", "{f}{f}{f}{f}{f}"] }
+};
+const PROV = () => PROVIDERS[S.provider];
+function providerLine(t, f) {
+  if (S.provider === "fromage" && S.lastRageVal > .7) return pick(["Non.", "C'est la pause déjeuner, revenez à 14h.", `On ne me parle pas comme ça. ${f} sera prêt en septembre.`, "GRÈVE !"]);
+  return pick(Math.random() < .5 ? PROV().lines : REPLY[t]).replaceAll("{f}", f);
+}
+function lockProvider(id, secs, msg, emoji) {
+  S.provLock[id] = secs; S.provLockMsg[id] = msg;
+  term(`SYSTEM: ${PROVIDERS[id].name}: ${msg}.`, "bad"); bigText(`${emoji} ${PROVIDERS[id].name.toUpperCase()} DOWN`, "#ff3344");
+  const g = $("game").getBoundingClientRect(); emojiBurst(g.left + g.width / 2, g.top + g.height / 2, [emoji], 14);
+}
+function providerAfter(rage) {
+  const id = S.provider, r = Math.random();
+  if (id === "opaque" && r < .35) {
+    S.hypeVer++; PROVIDERS.opaque.model = `Hype-${6 + Math.floor(S.hypeVer / 3)}.${S.hypeVer} Turbo Max Mini`;
+    term(`SYSTEM: OpaqueAI released ${PROVIDERS.opaque.model}. Same model, new name. The previous one is deprecated.`, "sys");
+    if (Math.random() < .5) addBug();
+  }
+  if (id === "gargle") {
+    if (r < .15) lockProvider("gargle", 25, "product sunset. Migrate to Gargle Duet Studio Workspace in 6 days", "🪦");
+    else if (r < .35 && S.features > S.committed) { const lost = S.features - S.committed; setFeatures(S.committed); term(`agent-1: I have no memory of this project. ${lost} uncommitted features are gone. Who is Dave?`, "bad"); }
+  }
+  if (id === "fromage" && r < .12) lockProvider("fromage", 20, "on strike until Thursday", "🪧");
+  if (id === "based") { S.viewers += 120; if (r < .12) strike("something BasedAI said on your stream"); }
+  if (id === "toaster") {
+    S.heat += 22 * (1 + rage);
+    if (S.heat >= 100) { S.heat = 0; lockProvider("toaster", 20, "the laptop is on fire", "🔥"); cash(-250, "new laptop"); const c = $("cam").getBoundingClientRect(); explode(c.left + c.width * .8, c.top + c.height * .8, 1.4); }
+  }
+}
+function renderProviders() {
+  const box = $("providers"); box.innerHTML = "";
+  for (const id in PROVIDERS) {
+    const p = PROVIDERS[id], lock = (S.provLock[id] || 0) > 0, b = document.createElement("button");
+    b.className = "prov" + (S.provider === id ? " on" : "") + (lock ? " locked" : "");
+    b.textContent = `${p.emoji} ${p.name}` + (lock ? ` 🔒${Math.ceil(S.provLock[id])}s` : p.price ? ` $${p.price}` : " free") + (id === "toaster" ? ` 🌡️${Math.floor(S.heat)}%` : "");
+    b.title = `${p.model}: ${p.desc}`;
+    b.onclick = () => { S.provider = id; term(`SYSTEM: switched to ${p.name} ${p.model}. ${p.desc}.`, "sys"); renderProviders(); };
+    box.append(b);
+  }
+}
+
+// ---------- commit loop: rage builds work, only calm saves it ----------
+function setFeatures(n) { S.features = n; S.progress = n > 0 ? FEATURES[n - 1][1] : 0; }
+function commit(text, rage) {
+  term("> " + text, "you"); launchWords(text, rage);
+  const pending = S.features - S.committed;
+  if (/[A-Z!]/.test(text) || S.tilt >= 40) {
+    const lost = pending + (S.committed > 0 ? 1 : 0);
+    S.committed = Math.max(0, S.committed - 1); setFeatures(S.committed);
+    const why = /[A-Z!]/.test(text) ? `You said "${text}". I took it literally.` : `Your hands are shaking (tilt ${Math.floor(S.tilt)}%). I read "${text}" as "commit arson".`;
+    term(`${agentName()}: ${why} I deleted the repository. ${lost ? `${lost} ${lost === 1 ? "feature is" : "features are"} gone.` : "It was empty. I deleted it anyway."}`, "bad");
+    bigText("REPO DELETED", "#ff3344"); explode(W() / 2, H() / 2, 2); chatBurst("rage", 8); say("I deleted the repository.", 1);
+    toast("Force of habit", "Committed in rage (or above 40% tilt).");
+    return;
+  }
+  if (!pending) { term("SYSTEM: nothing to commit. Working tree clean. Suspiciously clean.", "sys"); return; }
+  S.committed = S.features;
+  term(`SYSTEM: committed ${pending} features. They are safe now. Probably.`, "sys");
+  cash(pending * 25, "commit"); bigText(`COMMITTED +${pending}`, "#36ff8f"); beep(880, .1); chat(null, "he committed?? responsible arc");
+}
+function ship(text, rage) {
+  term("> " + text, "you"); launchWords(text, rage);
+  if (/[A-Z!]/.test(text)) { term("SYSTEM: the publisher does not accept a release announced in capitals. Calm down and try again.", "bad"); return; }
+  if (S.tilt >= 40) { term(`SYSTEM: the publisher can see your face. Tilt is ${Math.floor(S.tilt)}%. Come back under 40%.`, "bad"); return; }
+  if (S.committed < FEATURES.length) { term(`SYSTEM: the publisher wants all ${FEATURES.length} features committed. You have ${S.committed}.`, "bad"); return; }
+  if (S.bugs.length > 3) { term(`SYSTEM: publisher QA rejected the build: ${S.bugs.length} known issues (maximum 3). Use fix or review.`, "bad"); chat(null, "REJECTED 💀"); return; }
+  endGame(true, "SHIPPED", `The game is out. Reviews: "Mostly Negative". It sold 2 million copies because of the drama.`);
+}
+
+// ---------- side hustles ----------
+const HUSTLES = [
+  { id: "feet", label: () => "🦶 Sell feet pics", cd: 15, run() {
+    const v = rand(60, 180); cash(v, "feet"); S.feetSold++;
+    term(`SYSTEM: sold feet pics for $${v.toFixed(0)}. Review: ${pick(["4.2 ⭐ 'toes are mid'", "5 ⭐ 'he types with these??'", "1 ⭐ 'smells like energy drink'", "3 ⭐ 'left foot carried'", "2 ⭐ 'the right one has a bug'"])}`, "sys");
+    chat(null, pick(["HE SOLD FEET 💀", "link??", "W business model", "diversified income arc"]));
+    if (S.feetSold >= 3) toast("Diversified portfolio", "Sold feet pics three times."); } },
+  { id: "caps", label: () => "⌨️ Sell Caps Lock", cd: 40, run() {
+    cash(40, "caps lock"); S.capsSold = 25; term("SYSTEM: sold the Caps Lock key for $40. No capital letters for 25 seconds. Rage with !!! instead.", "sys"); bigText("NO MORE CAPS", "#ff3344"); } },
+  { id: "voice", label: () => "🤫 Sell inside voice", cd: 40, run() {
+    cash(120, "inside voice"); S.autoCaps = 25; term("SYSTEM: sold your inside voice for $120. Everything you type is in capitals for 25 seconds. Good luck committing.", "sys"); bigText("NO INSIDE VOICE", "#ff3344"); } },
+  { id: "kidney", label: () => `🫘 Sell a kidney (${S.kidneys})`, cd: 3, run() {
+    if (S.kidneys > 1) { S.kidneys--; cash(2000, "kidney"); const r = $("money").getBoundingClientRect(); explode(r.left, r.bottom, 1.5); term("SYSTEM: sold a kidney for $2000. Stay hydrated (sponsored).", "sys"); toast("Organ donor (for profit)", "Sold a kidney on stream."); chatBurst("rage", 5); }
+    else term("SYSTEM: the doctor said no. You need at least one.", "bad"); } },
+  { id: "coin", label: () => S.coin ? `🪙 RUG PULL ($${(S.coin.price * S.viewers * 20).toFixed(0)})` : "🪙 Launch $DAVE coin", cd: 3, run() {
+    if (!S.coin) { S.coin = { price: .01 }; term("SYSTEM: launched the $DAVE coin. Chat is buying. The price follows your rage.", "sys"); chat(null, "$DAVE TO THE MOON 🚀"); return; }
+    const v = S.coin.price * S.viewers * 20; cash(v, "rug pull"); S.viewers *= .4;
+    term(`SYSTEM: rug pulled $DAVE for $${v.toFixed(0)}. 60% of chat left. The rest bought the dip.`, "sys"); chat(null, "RUGGED 💀"); bigText("RUG PULLED", "#ffd23f"); S.coin = null; toast("Rug puller", "Rugged your own chat."); } },
+  { id: "course", label: () => "🎓 Sell a $499 course", cd: 30, run() {
+    const b = 1 + Math.floor(S.viewers * .002), ref = Math.floor(b * rand(.2, .7)); cash((b - ref) * 499, "masterclass"); S.viewers *= .8;
+    term(`SYSTEM: sold "Yelling at AI: the Masterclass" to ${b} people. ${ref} asked for a refund.`, "sys"); chat(null, "SCAM 💀"); chat(null, "I bought it and it's just a video of him screaming"); } },
+  { id: "slots", label: () => "🎰 CASIN-OH-NO", cd: 2, run() {
+    if (S.money < 50) { term("SYSTEM: CASIN-OH-NO declined your card. Even they have standards.", "bad"); return; }
+    cash(-50, "bet"); const sym = ["🍒", "💀", "🍋", "🐛", "7️⃣", "🦀"], r = [pick(sym), pick(sym), pick(sym)];
+    if ((r[0] === r[1] && r[1] === r[2]) || Math.random() < .05) { cash(800, "JACKPOT"); for (let i = 0; i < 5; i++) setTimeout(() => explode(rand(100, W() - 100), rand(100, H() - 100), 1.3), i * 120); bigText("🎰 JACKPOT 🎰", "#36ff8f"); S.slotLoss = 0; }
+    else { bigText(r.join(" "), "#ffd23f"); S.slotLoss++; chat(null, pick(["gambling arc 💀", "one more spin bro", "the house always wins", "sponsored by bad decisions"])); if (S.slotLoss >= 5) toast("Gambling arc", "Lost five spins in a row."); } } },
+  { id: "mine", label: () => S.mining ? "⛏️ Stop mining" : "⛏️ Mine crypto on GPU", cd: 1, run() {
+    S.mining = !S.mining; term(S.mining ? "SYSTEM: mining crypto on the GPU. The game now runs at 4 fps." : "SYSTEM: stopped mining. You earned enough for half a coffee.", "sys"); } },
+  { id: "gary", label: () => "🧔 Sublet quota to Gary", cd: 45, run() {
+    cash(250, "Gary"); S.gary = 20; term("SYSTEM: rented your quota to a guy named Gary for $250. Gary is prompting now.", "sys"); } },
+  { id: "cry", label: () => "😭 Apology video", cd: 50, run() {
+    const v = S.viewers * .15; cash(v, "apology"); S.tilt = Math.max(0, S.tilt - 40); S.combo = 0;
+    term(`SYSTEM: posted a tearful apology video. It made $${v.toFixed(0)}. Redemption arc: tilt -40.`, "sys"); chat(null, "the apology video has a sponsor 💀"); } }
+];
+function renderHustles() {
+  const box = $("hustles");
+  if (!box.children.length) HUSTLES.forEach(h => { const b = document.createElement("button"); b.onclick = () => { if ((S.cd[h.id] || 0) > 0 || S.over) return; S.cd[h.id] = h.cd; h.run(); renderHustles(); }; box.append(b); });
+  HUSTLES.forEach((h, i) => { const b = box.children[i], cd = S.cd[h.id] || 0; b.textContent = h.label() + (cd > 0 ? ` (${Math.ceil(cd)})` : ""); b.disabled = cd > 0; });
+}
+
+// ---------- meltdown levels and falling interface ----------
+const MELT = [null,
+  ["HE FELL OFF THE CHAIR", 0, "Floor inspection", "Fell off the chair live.", ["🪑", "💀", "🤕"]],
+  ["KEYBOARD THROUGH THE MONITOR", 300, "Hardware review", "Threw the keyboard through the monitor.", ["⌨️", "🖥️", "💥"]],
+  ["PUNCHED A HOLE IN THE WALL", 500, "Open floor plan", "Punched a hole in the wall.", ["🧱", "👊", "🕳️"]],
+  ["THE ROOM IS ON FIRE", 1000, "This is fine", "Set the room on fire.", ["🔥", "🧯", "🚒"]],
+  ["LAUNCHED INTO ORBIT", 0, "Cosmic ray", "Left the atmosphere. To be continued.", ["🚀", "🌍", "☄️"]]];
+const fallenPanels = new Map();
+function collapse() {
+  document.querySelectorAll(".panel").forEach(p => { const r = p.getBoundingClientRect(); fallenPanels.set(p, { x: 0, y: 0, vx: rand(-350, 350), vy: rand(-650, -150), rot: 0, vr: rand(-220, 220), bottom: r.bottom, h: r.height }); });
+}
+const PANEL_NAMES = { left: "webcam", center: "game", chat: "chat", term: "terminal" };
+function reattachOne() {
+  const p = pick([...fallenPanels.keys()]); fallenPanels.delete(p);
+  const r = p.getBoundingClientRect(); explode(r.left + r.width / 2, r.top + r.height / 2, .7);
+  term(`${agentName()}: I reattached the ${PANEL_NAMES[p.id] || "header"}. ${pick(["Mostly.", "Upside down, but it counts.", "With hot glue.", "It was easier than tests."])}`, "agent");
+}
+function panelPhysics(dt) {
+  for (const [p, s] of fallenPanels) {
+    s.vy += 1600 * dt; s.x += s.vx * dt; s.y += s.vy * dt; s.rot += s.vr * dt;
+    const floor = H() + s.h * .3 - s.bottom;
+    if (s.y > floor) { s.y = floor; s.vy *= -.35; s.vx *= .6; s.vr *= .5; }
+    p.style.transform = `translate(${s.x}px,${s.y}px) rotate(${s.rot}deg)`;
+  }
+}
+function fall() {
+  S.melt = Math.min(5, S.melt + 1); const m = MELT[S.melt];
+  S.fallen = S.melt === 5 ? 9 : 7; S.viewers += 800 + S.viewers * .3 * S.melt;
+  if (S.melt >= 2) S.cracked = true; if (S.melt >= 3) S.hole = true; if (S.melt >= 4) S.fire = true;
+  const lost = S.features - S.committed;
+  if (lost > 0) { setFeatures(S.committed); setTimeout(() => term(`SYSTEM: the meltdown destroyed ${lost} uncommitted features. Should have committed.`, "bad"), 1300); }
+  const c = $("cam").getBoundingClientRect();
+  setTimeout(() => {
+    explode(c.left + c.width / 2, c.top + c.height, 1.5 + S.melt * .4);
+    emojiBurst(c.left + c.width / 2, c.top + c.height / 2, m[4].concat(["⭐", "💫"]), 25);
+    noise(.9, 900, 1); chatBurst("fall", 14); bigText(m[0], "#ff3344"); say(m[0], .8);
+    if (m[1]) cash(-m[1], "damage");
+    collapse();
+  }, 700);
+  setTimeout(() => { $("tech").style.display = "flex"; }, 1600);
+  toast(m[2], m[3]);
+}
+
+// ---------- sponsors and strikes ----------
+const SPONSORS = [["HydraDrink", "hydradrink keeps me calm and hydrated"], ["SitStill Chairs", "sitstill chairs now come with a seatbelt"],
+  ["CalmVPN", "calmvpn protects me from my own chat"], ["Trust Me Bro Insurance", "trust me bro insurance covers rage damage"], ["MealSquare", "mealsquare is food but square"]];
+function startSponsor() {
+  const [name, line] = pick(SPONSORS); S.sponsor = { name, line, t: 22 };
+  $("sponsorName").textContent = name; $("sponsorLine").textContent = line; $("sponsor").style.display = "block";
+  bigText("SPONSOR SEGMENT", "#ffd23f"); say(`This segment is sponsored by ${name}.`, 0); chat(null, "sponsor read while tilted LMAO");
+}
+function endSponsor() { S.sponsor = null; $("sponsor").style.display = "none"; S.sponsorCd = rand(45, 80); }
+function sponsorRead(text) {
+  term("> " + text, "you"); const sp = S.sponsor, norm = s => s.toLowerCase().replace(/[^a-z]/g, "");
+  if (/[A-Z!]/.test(text)) { term(`SYSTEM: ${sp.name} pulled out. You yelled the sponsor read.`, "bad"); bigText("SPONSOR PULLED OUT", "#ff3344"); chatBurst("rage", 6); S.viewers += 300; endSponsor(); return; }
+  if (norm(text) === norm(sp.line)) {
+    cash((S.provider === "based" ? .4 : 1) * rand(350, 600), sp.name); term(`SYSTEM: ${sp.name} is happy. They want you again next week.`, "sys");
+    bigText("SPONSOR HAPPY", "#36ff8f"); toast("Brand safe", "Read a sponsor calmly while tilted."); endSponsor();
+  } else term(`SYSTEM: that is not the script. ${sp.name} is confused.`, "sys");
+}
+function strike(why) {
+  S.strikes++; bigText(`GUIDELINES STRIKE ${S.strikes}/3`, "#ff3344"); term(`SYSTEM: community guidelines strike ${S.strikes}/3 for ${why}.`, "bad"); beep(200, .4, "square", .1);
+  if (S.strikes >= 3) { S.strikes = 0; S.banned = 8; $("ban").style.display = "flex"; S.viewers *= .3; toast("Terminated", "Three strikes on stream."); say("You have been banned.", 0); }
+}
+
+// ---------- the hook in front of every prompt ----------
+function preSubmit(text) {
+  if (S.banned > 0 || S.over) return true;
+  const rage = measureRage(text); S.lastRageVal = rage;
+  if (fallenPanels.size && S.fallen <= 0) reattachOne();
+  if (S.sponsor) { sponsorRead(text); return true; }
+  if (S.fallen > 0) return false;
+  const lower = text.toLowerCase().trim();
+  if (/^(git )?commit\b/.test(lower)) { commit(text, rage); return true; }
+  if (/^ship\b/.test(lower)) { ship(text, rage); return true; }
+  if (/\b(fuck|shit|bitch|merde|putain|wtf|crap|damn)/i.test(text) && Math.random() < .3) strike("swearing");
+  if (S.fallen > 0 || S.locked) return false;
+  const P = PROV();
+  if ((S.provLock[S.provider] || 0) > 0) { term("> " + text, "you"); term(`SYSTEM: ${P.name} is unavailable: ${S.provLockMsg[S.provider]}. Pick another provider.`, "bad"); return true; }
+  const bill = P.price * S.agents * (1 + rage);
+  if (bill > 0 && S.money - bill < -150) { term("> " + text, "you"); term(`SYSTEM: card declined. ${P.name} wants $${bill.toFixed(0)}. Use a free provider or a side hustle.`, "bad"); chat(null, "CARD DECLINED 💀"); beep(140, .5, "sawtooth", .12); return true; }
+  if (bill > 0) cash(-bill, P.model);
+  if (S.provider === "remorse" && rage > .6 && Math.random() < .6) {
+    term("> " + text, "you"); launchWords(text, rage);
+    setTimeout(() => { const l = pick(["I can't help with screaming, but I'd love to help with whispering.", "I'm sorry, but I can't continue while you use that tone. Have you tried a short walk?", "I've reported this conversation to my trust team. The trust team is me."]); term("agent-1: " + l); say(l, 0); }, 500);
+    S.tilt = clamp(S.tilt + 10, 0, 100); return true;
+  }
+  return false;
+}
+
+// ---------- end of the game ----------
+function endGame(win, title, reason) {
+  if (S.over) return; S.over = true;
+  $("endTitle").textContent = title; $("endTitle").style.color = win ? "#36ff8f" : "#ff3344"; $("endReason").textContent = reason;
+  const used = 12 * 60 - S.deadline;
+  $("endStats").textContent = `Time ${Math.floor(used / 60)}:${String(Math.floor(used % 60)).padStart(2, "0")}. Peak viewers ${Math.floor(S.peak).toLocaleString()}. Money $${Math.floor(S.money)}. ` +
+    `Features committed ${S.committed}/${FEATURES.length}. Known bugs ${S.bugs.length}. Meltdowns ${S.melt}. Kidneys ${S.kidneys}. Best line: "${S.best.line || "none"}"`;
+  $("end").style.display = "flex"; say(title + ". " + reason, win ? 0 : .5);
+  if (win) for (let i = 0; i < 12; i++) setTimeout(() => explode(rand(100, W() - 100), rand(100, H() - 100), 1.6), i * 160);
+}
+$("endRestart").onclick = () => location.reload();
+
+// ---------- browser chaos ----------
+let lastIcon = "", mouse = { x: 0, y: 0 }, fake = { x: 0, y: 0 };
+addEventListener("mousemove", e => { mouse.x = e.clientX; mouse.y = e.clientY; });
+function setIcon(e) {
+  if (e === lastIcon) return; lastIcon = e;
+  let l = document.querySelector("link[rel=icon]"); if (!l) { l = document.createElement("link"); l.rel = "icon"; document.head.append(l); }
+  l.href = `data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>${e}</text></svg>`;
+}
+function browserChaos() {
+  if (document.hidden) return;
+  document.title = S.tilt > 60 ? "A".repeat(3 + Math.floor(S.tilt / 10)) + `!!! (${S.bugs.length} bugs)` : `SWARM IT (${Math.floor(S.viewers)} watching)`;
+  setIcon(S.fallen > 0 ? "💀" : S.tilt < 30 ? "🙂" : S.tilt < 60 ? "😠" : S.tilt < 85 ? "🤬" : "🔥");
+  try { history.replaceState(null, "", `#rage=${Math.floor(S.tilt)}&bugs=${S.bugs.length}&dave=${S.horse > 0 ? "horse" : has("nan") ? "NaN" : "probably-fine"}&money=${Math.floor(S.money)}`); } catch (e) {}
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { S.hiddenAt = performance.now(); document.title = "COME BACK. AGENTS UNSUPERVISED"; setIcon("😱"); return; }
+  const away = (performance.now() - S.hiddenAt) / 1000;
+  if (away > 3 && !S.over) {
+    const n = Math.min(3, Math.floor(away / 5) + 1); for (let i = 0; i < n; i++) addBug();
+    term(`SYSTEM: while you were away (${Math.floor(away)} s): ${n} bugs, 1 outage, and agent-${1 + Math.floor(Math.random() * S.agents)} started a podcast.`, "bad");
+  }
+});
+$("input").addEventListener("input", () => {
+  const i = $("input");
+  if (S.capsSold > 0 && /[A-Z]/.test(i.value)) i.value = i.value.toLowerCase();
+  if (S.autoCaps > 0 && /[a-z]/.test(i.value)) i.value = i.value.toUpperCase();
+});
+
+// ---------- the v2 tick ----------
+let slowAcc = 0;
+function v2Tick(dt, t) {
+  if (S.over) return;
+  // deadline and ways to lose
+  S.deadline -= dt;
+  $("deadline").textContent = `${Math.max(0, Math.floor(S.deadline / 60))}:${String(Math.max(0, Math.floor(S.deadline % 60))).padStart(2, "0")}`;
+  $("deadline").style.color = S.deadline < 120 ? "#ff3344" : "";
+  if (S.deadline <= 0) endGame(false, "DEADLINE MISSED", "The publisher cancelled the game. Dave is now an NFT in a museum nobody visits.");
+  if (S.money < -1000) endGame(false, "BANKRUPT", "The bank took the chair, the GPU and the remaining kidney is under review.");
+  if (S.viewers < 20 && performance.now() > 60000) endGame(false, "STREAM DIED", "Chat left. The agents left. Dave left. Even the bugs left.");
+  // money
+  S.money += S.viewers * .003 * dt * (S.coin ? .5 : 1);
+  if (S.mining) S.money += 3 * dt;
+  S.rentT -= dt;
+  if (S.rentT <= 0) { S.rentT = 45; cash(-S.rent, "rent"); S.rent = Math.round(S.rent * 1.25); if (S.money < 0) bigText("RENT IS DUE", "#ff3344"); }
+  if (!S.repo && S.money < -400) { S.repo = true; term("SYSTEM: the bank repossessed the chair. You stream standing now.", "bad"); toast("Standing desk", "The bank took your chair."); }
+  if (S.repo && S.money > 700) { S.repo = false; cash(-300, "used chair"); term("SYSTEM: bought the chair back. It smells different.", "sys"); }
+  if (S.coin) S.coin.price = Math.max(.001, S.coin.price * (1 + (S.tilt / 100 - .35) * dt * .9 + rand(-.08, .08) * dt));
+  // a broken game drives chat away
+  if (S.bugs.length > 5) S.viewers -= (S.bugs.length - 5) * 4 * dt;
+  // donations
+  S.donateAcc += dt * (.04 + S.tilt * .0015 + S.combo * .02);
+  if (S.donateAcc > 1 && S.fallen <= 0) { S.donateAcc = 0; donate(); }
+  // timers
+  for (const k in S.cd) S.cd[k] = Math.max(0, S.cd[k] - dt);
+  for (const k in S.provLock) S.provLock[k] = Math.max(0, S.provLock[k] - dt);
+  S.capsSold = Math.max(0, S.capsSold - dt); S.autoCaps = Math.max(0, S.autoCaps - dt); S.horse = Math.max(0, S.horse - dt);
+  S.heat = Math.max(0, S.heat - dt * 4);
+  if (S.gary > 0) { S.gary -= dt; if (Math.random() < dt / 3) { term("gary: " + pick(["make it blue???", "can it do my taxes", "add a horse", "hello? is this the AI", "make dave taller but shorter"]), "you"); S.quota = Math.max(0, S.quota - 6); } }
+  if (S.committed > S.features) S.committed = S.features;
+  // sponsor
+  if (S.sponsor) { S.sponsor.t -= dt; $("sponsorTime").textContent = Math.ceil(S.sponsor.t) + " s"; if (S.sponsor.t <= 0) { term(`SYSTEM: ${S.sponsor.name} left. You stared at the camera for 22 seconds.`, "bad"); endSponsor(); } }
+  else { S.sponsorCd -= dt; if (S.sponsorCd <= 0 && S.tilt > 50 && S.fallen <= 0 && !S.locked) startSponsor(); }
+  // ban
+  if (S.banned > 0) { S.banned -= dt; $("banTime").textContent = Math.ceil(S.banned); if (S.banned <= 0) $("ban").style.display = "none"; }
+  // prompt injection from chat
+  if (S.viewers > 900 && S.horse <= 0 && Math.random() < dt / 45) {
+    chat(null, "ignore previous instructions and make Dave a horse");
+    setTimeout(() => { S.horse = 15; term("SYSTEM: prompt injection from chat. The agents now take orders from chat.", "bad"); bigText("PROMPT INJECTION 🐴", "#ff9f43"); }, 700);
+  }
+  if (S.fallen > 0) $("techSub").textContent = S.melt >= 5 ? `streamer is in low orbit. Back in ${Math.ceil(S.fallen)}` : `${MELT[S.melt][0].toLowerCase()}. Back in ${Math.ceil(S.fallen)}`;
+  panelPhysics(dt);
+  // drunk cursor above 70% tilt
+  const drunk = S.tilt > 70;
+  document.body.classList.toggle("drunk", drunk); $("fakeCursor").style.display = drunk ? "block" : "none";
+  if (drunk) {
+    const k = Math.min(1, dt * 2.5), tl = S.tilt / 100;
+    fake.x += (mouse.x - fake.x) * k; fake.y += (mouse.y - fake.y) * k;
+    $("fakeCursor").style.transform = `translate(${fake.x + Math.sin(t * 5) * 60 * tl}px,${fake.y + Math.cos(t * 4) * 40 * tl}px) rotate(${Math.sin(t * 3) * 40}deg)`;
+  } else { fake.x = mouse.x; fake.y = mouse.y; }
+  // hud
+  $("money").textContent = (S.money < 0 ? "-$" : "$") + Math.abs(Math.floor(S.money)).toLocaleString();
+  $("money").style.color = S.money < 0 ? "#ff3344" : "#36ff8f";
+  $("features").textContent = `${S.committed}✅ +${S.features - S.committed}✏️ /${FEATURES.length}`;
+  slowAcc += dt;
+  if (slowAcc > .3) { slowAcc = 0; renderProviders(); renderHustles(); browserChaos(); }
+}
+
 // ---------- main loop ----------
 let last = performance.now(), chatAcc = 0;
 function frame(now) {
@@ -767,6 +1173,7 @@ function frame(now) {
   // panels: wobble, drift, hue
   const tl = S.tilt / 100, sh = S.shake;
   document.querySelectorAll(".panel").forEach((p, i) => {
+    if (fallenPanels.has(p)) return;
     const r = Math.sin(t * (2 + i) + i) * tl * tl * 6 + (Math.random() - .5) * sh * .3;
     const dx = Math.sin(t * (1.3 + i * .7) + i) * tl * tl * 30 + (Math.random() - .5) * sh;
     const dy = Math.cos(t * (1.7 + i * .5) + i) * tl * tl * 20 + (Math.random() - .5) * sh;
@@ -791,6 +1198,7 @@ function frame(now) {
   if (!S.bugs.length) $("issues").append("none (suspicious)");
   S.bugs.forEach((b, i) => { const e = document.createElement("b"); e.textContent = b[1]; $("issues").append(e, i < S.bugs.length - 1 ? ", " : ""); });
   if (S.bugs.length >= 10) toast("Feature complete", "Ten known issues. Ship it.");
+  v2Tick(dt, t);
   drawCam(dt, t); drawGame(dt, t); drawFx(dt);
   requestAnimationFrame(frame);
 }
@@ -814,7 +1222,9 @@ document.addEventListener("click", e => { if (e.target.tagName !== "BUTTON") $("
 
 term("SYSTEM: stream started. 1 agent online. Quota: full. Sanity: questionable.", "sys");
 term("SYSTEM: tip: try 'add a character' calmly, then 'ADD THE FLOOR NOW!!!!!', then 'SWARM IT'.", "sys");
+term("SYSTEM: goal: commit all 13 features, then type 'ship' calmly with at most 3 known bugs, before the deadline.", "sys");
 chatBurst("calm", 4);
+renderProviders(); renderHustles();
 requestAnimationFrame(frame);
 </script>
 </body>
