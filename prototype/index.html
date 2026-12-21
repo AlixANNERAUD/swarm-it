@@ -769,7 +769,7 @@ Object.assign(S, {
   cracked: false, hole: false, fire: false, repo: false, capsSold: 0, autoCaps: 0, kidneys: 2,
   coin: null, mining: false, cd: {}, feetSold: 0, slotLoss: 0, strikes: 0, banned: 0, sponsor: null,
   sponsorCd: 35, rentT: 45, rent: 80, donateAcc: 0, committed: 0, tts: true, gary: 0, horse: 0,
-  lastRageVal: 0, deadline: 12 * 60, over: false, hiddenAt: 0, lies: 0
+  lastRageVal: 0, deadline: 12 * 60, over: false, hiddenAt: 0, wasHidden: false, lowTime: 0, lies: 0
 });
 
 // more lines from the writers' room
@@ -801,7 +801,7 @@ function say(text, rage = 0) {
     speechSynthesis.speak(u);
   } catch (e) {}
 }
-$("ttsBtn").onclick = () => { S.tts = !S.tts; $("ttsBtn").textContent = S.tts ? "🔊 Voices ON" : "🔇 Voices OFF"; if (!S.tts) speechSynthesis.cancel(); };
+$("ttsBtn").onclick = () => { S.tts = !S.tts; $("ttsBtn").textContent = S.tts ? "🔊 Voices ON" : "🔇 Voices OFF"; if (!S.tts && window.speechSynthesis) speechSynthesis.cancel(); };
 
 // ---------- money ----------
 function cash(d, why) {
@@ -867,14 +867,17 @@ function providerAfter(rage) {
   }
 }
 function renderProviders() {
-  const box = $("providers"); box.innerHTML = "";
-  for (const id in PROVIDERS) {
-    const p = PROVIDERS[id], lock = (S.provLock[id] || 0) > 0, b = document.createElement("button");
+  const box = $("providers");
+  if (!box.children.length) for (const id in PROVIDERS) {
+    const p = PROVIDERS[id], b = document.createElement("button"); b.dataset.id = id;
+    b.onclick = () => { S.provider = id; term(`SYSTEM: switched to ${p.name} ${p.model}. ${p.desc}.`, "sys"); renderProviders(); $("input").focus(); };
+    box.append(b);
+  }
+  for (const b of box.children) {
+    const id = b.dataset.id, p = PROVIDERS[id], lock = (S.provLock[id] || 0) > 0;
     b.className = "prov" + (S.provider === id ? " on" : "") + (lock ? " locked" : "");
     b.textContent = `${p.emoji} ${p.name}` + (lock ? ` 🔒${Math.ceil(S.provLock[id])}s` : p.price ? ` $${p.price}` : " free") + (id === "toaster" ? ` 🌡️${Math.floor(S.heat)}%` : "");
     b.title = `${p.model}: ${p.desc}`;
-    b.onclick = () => { S.provider = id; term(`SYSTEM: switched to ${p.name} ${p.model}. ${p.desc}.`, "sys"); renderProviders(); };
-    box.append(b);
   }
 }
 
@@ -942,7 +945,7 @@ const HUSTLES = [
 ];
 function renderHustles() {
   const box = $("hustles");
-  if (!box.children.length) HUSTLES.forEach(h => { const b = document.createElement("button"); b.onclick = () => { if ((S.cd[h.id] || 0) > 0 || S.over) return; S.cd[h.id] = h.cd; h.run(); renderHustles(); }; box.append(b); });
+  if (!box.children.length) HUSTLES.forEach(h => { const b = document.createElement("button"); b.onclick = () => { if ((S.cd[h.id] || 0) > 0 || S.over) return; S.cd[h.id] = h.cd; h.run(); renderHustles(); $("input").focus(); }; box.append(b); });
   HUSTLES.forEach((h, i) => { const b = box.children[i], cd = S.cd[h.id] || 0; b.textContent = h.label() + (cd > 0 ? ` (${Math.ceil(cd)})` : ""); b.disabled = cd > 0; });
 }
 
@@ -955,11 +958,11 @@ const MELT = [null,
   ["LAUNCHED INTO ORBIT", 0, "Cosmic ray", "Left the atmosphere. To be continued.", ["🚀", "🌍", "☄️"]]];
 const fallenPanels = new Map();
 function collapse() {
-  document.querySelectorAll(".panel").forEach(p => { const r = p.getBoundingClientRect(); fallenPanels.set(p, { x: 0, y: 0, vx: rand(-350, 350), vy: rand(-650, -150), rot: 0, vr: rand(-220, 220), bottom: r.bottom, h: r.height }); });
+  document.querySelectorAll(".panel").forEach(p => { if (fallenPanels.has(p)) return; const r = p.getBoundingClientRect(); fallenPanels.set(p, { x: 0, y: 0, vx: rand(-350, 350), vy: rand(-650, -150), rot: 0, vr: rand(-220, 220), bottom: r.bottom, h: r.height }); });
 }
 const PANEL_NAMES = { left: "webcam", center: "game", chat: "chat", term: "terminal" };
 function reattachOne() {
-  const p = pick([...fallenPanels.keys()]); fallenPanels.delete(p);
+  const p = fallenPanels.has($("term")) ? $("term") : pick([...fallenPanels.keys()]); fallenPanels.delete(p);
   const r = p.getBoundingClientRect(); explode(r.left + r.width / 2, r.top + r.height / 2, .7);
   term(`${agentName()}: I reattached the ${PANEL_NAMES[p.id] || "header"}. ${pick(["Mostly.", "Upside down, but it counts.", "With hot glue.", "It was easier than tests."])}`, "agent");
 }
@@ -1039,6 +1042,7 @@ function preSubmit(text) {
 // ---------- end of the game ----------
 function endGame(win, title, reason) {
   if (S.over) return; S.over = true;
+  document.body.classList.remove("drunk"); $("fakeCursor").style.display = "none";
   $("endTitle").textContent = title; $("endTitle").style.color = win ? "#36ff8f" : "#ff3344"; $("endReason").textContent = reason;
   const used = 12 * 60 - S.deadline;
   $("endStats").textContent = `Time ${Math.floor(used / 60)}:${String(Math.floor(used % 60)).padStart(2, "0")}. Peak viewers ${Math.floor(S.peak).toLocaleString()}. Money $${Math.floor(S.money)}. ` +
@@ -1063,9 +1067,9 @@ function browserChaos() {
   try { history.replaceState(null, "", `#rage=${Math.floor(S.tilt)}&bugs=${S.bugs.length}&dave=${S.horse > 0 ? "horse" : has("nan") ? "NaN" : "probably-fine"}&money=${Math.floor(S.money)}`); } catch (e) {}
 }
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) { S.hiddenAt = performance.now(); document.title = "COME BACK. AGENTS UNSUPERVISED"; setIcon("😱"); return; }
+  if (document.hidden) { S.hiddenAt = performance.now(); S.wasHidden = true; document.title = "COME BACK. AGENTS UNSUPERVISED"; setIcon("😱"); return; }
   const away = (performance.now() - S.hiddenAt) / 1000;
-  if (away > 3 && !S.over) {
+  if (S.wasHidden && away > 3 && !S.over) {
     const n = Math.min(3, Math.floor(away / 5) + 1); for (let i = 0; i < n; i++) addBug();
     term(`SYSTEM: while you were away (${Math.floor(away)} s): ${n} bugs, 1 outage, and agent-${1 + Math.floor(Math.random() * S.agents)} started a podcast.`, "bad");
   }
@@ -1086,7 +1090,9 @@ function v2Tick(dt, t) {
   $("deadline").style.color = S.deadline < 120 ? "#ff3344" : "";
   if (S.deadline <= 0) endGame(false, "DEADLINE MISSED", "The publisher cancelled the game. Dave is now an NFT in a museum nobody visits.");
   if (S.money < -1000) endGame(false, "BANKRUPT", "The bank took the chair, the GPU and the remaining kidney is under review.");
-  if (S.viewers < 20 && performance.now() > 60000) endGame(false, "STREAM DIED", "Chat left. The agents left. Dave left. Even the bugs left.");
+  S.lowTime = S.viewers < 20 ? S.lowTime + dt : 0;
+  if (S.lowTime > 15) endGame(false, "STREAM DIED", "Chat left. The agents left. Dave left. Even the bugs left.");
+  if (S.over) return;
   // money
   S.money += S.viewers * .003 * dt * (S.coin ? .5 : 1);
   if (S.mining) S.money += 3 * dt;
@@ -1154,7 +1160,7 @@ function frame(now) {
   }
   if (S.headset > 0) S.headset = Math.max(0, S.headset - dt * .5);
   // tilt and meltdown
-  if (S.fallen <= 0 && S.tilt >= 100) fall();
+  if (S.fallen <= 0 && S.tilt >= 100 && !S.over) fall();
   if (S.fallen > 0) {
     S.fallen -= dt; $("techSub").textContent = `streamer has left the chair (vertically). Back in ${Math.ceil(S.fallen)}`;
     if (S.fallen <= 0) { $("tech").style.display = "none"; S.tilt = 40; S.combo = 0; }
@@ -1165,7 +1171,7 @@ function frame(now) {
   // viewers chase the chaos
   if (S.tilt < 15) S.calmTime += dt; else S.calmTime = 0;
   const target = 140 + S.tilt * 25 + S.bugs.length * 60 + S.combo * 200 + S.features * 40 + S.agents * 10 - S.calmTime * 15;
-  S.viewers += (Math.max(30, target) - S.viewers) * dt * .4 + rand(-3, 3);
+  S.viewers += (Math.max(60, target) - S.viewers) * dt * .4 + rand(-3, 3); S.viewers = Math.max(0, S.viewers);
   S.peak = Math.max(S.peak, S.viewers);
   // chat flow
   chatAcc += dt * (.4 + S.tilt * .06 + S.combo * .6);
